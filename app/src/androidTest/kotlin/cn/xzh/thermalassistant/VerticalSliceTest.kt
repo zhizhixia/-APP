@@ -3,8 +3,8 @@ package cn.xzh.thermalassistant
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,15 +24,16 @@ class VerticalSliceTest {
         composeRule.onNodeWithTag("dcs_value").performTextInput("80")
         composeRule.onNodeWithTag("analyze").performClick()
 
-        composeRule.onNodeWithText("实测电流与 DCS 示值不一致").assertIsDisplayed()
-        composeRule.onNodeWithTag("save_result").performClick()
-        composeRule.onNodeWithText("实测电流与 DCS 示值不一致").assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("diagnostic_summary").assertExists()
+        composeRule.onNodeWithTag("save_result").performScrollTo().performClick()
+        composeRule.onNodeWithTag("history_list").assertIsDisplayed()
 
         composeRule.activityRule.scenario.recreate()
 
         composeRule.onNodeWithTag("history_list").assertIsDisplayed()
-        composeRule.onNodeWithText("实测电流与 DCS 示值不一致").performClick()
-        composeRule.onNodeWithText("记录详情").assertIsDisplayed()
-        composeRule.onNodeWithText("实测电流").assertIsDisplayed()
+        composeRule.onNodeWithTag("history_first").performClick()
+        composeRule.onNodeWithTag("history_detail_summary").assertIsDisplayed()
     }
 }

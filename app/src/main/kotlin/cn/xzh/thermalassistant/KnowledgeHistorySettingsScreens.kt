@@ -109,7 +109,8 @@ fun HistoryScreen(nav: NavController, model: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(history, key = DiagnosticSessionEntity::id) { session ->
-                Card(onClick = { nav.navigate(Routes.historyDetail(session.id)) }, modifier = Modifier.fillMaxWidth().testTag("history_${session.id}")) {
+                val tag = if (session.id == history.first().id) "history_first" else "history_${session.id}"
+                Card(onClick = { nav.navigate(Routes.historyDetail(session.id)) }, modifier = Modifier.fillMaxWidth().testTag(tag)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(session.summary, fontWeight = FontWeight.Bold)
                         Text("${loopName(session.loopType)}｜${symptomName(session.symptom)}")
@@ -142,7 +143,7 @@ fun HistoryDetailScreen(nav: NavController, model: MainViewModel, sessionId: Lon
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { Text(session.summary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            item { Text(session.summary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("history_detail_summary")) }
             item { ResultLine("回路", loopName(session.loopType)) }
             item { ResultLine("现象", symptomName(session.symptom)) }
             if (session.rangeMin != session.rangeMax) item { ResultLine("量程", "${session.rangeMin.format(3)} ～ ${session.rangeMax.format(3)}") }

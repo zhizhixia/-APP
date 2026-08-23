@@ -121,6 +121,8 @@ fun ToolScreen(nav: NavController, model: MainViewModel, toolId: String) {
 private fun SignalCalculator(nav: NavController, model: MainViewModel) {
     val decimals = LocalDisplayDecimals.current
     val form by model.form.collectAsState()
+    val shortcuts by model.shortcuts.collectAsState()
+    val commonRanges = shortcuts.filter { it.kind == "RANGE" }
     val expected = model.quickExpectedValue()
     CalculatorColumn {
         Text("公式：y = y₀ + (x-x₀)×(y₁-y₀)/(x₁-x₀)")
@@ -128,6 +130,18 @@ private fun SignalCalculator(nav: NavController, model: MainViewModel) {
         NumberField("工程量上限", form.rangeMax, "quick_range_max") { model.updateForm { s -> s.copy(rangeMax = it) } }
         NumberField("电流（mA）", form.measuredMilliamp, "quick_measured_ma") { model.updateForm { s -> s.copy(measuredMilliamp = it) } }
         Text(expected?.let { "对应工程量：${it.format(decimals)}" } ?: "请输入有效且不退化的量程", modifier = Modifier.testTag("quick_result"), style = MaterialTheme.typography.titleMedium)
+        OutlinedButton(onClick = model::saveCommonRange, modifier = Modifier.fillMaxWidth().testTag("save_common_range")) {
+            Text("保存为常用量程")
+        }
+        if (commonRanges.isNotEmpty()) {
+            SectionTitle("常用量程")
+            commonRanges.forEach { range ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { model.applyCommonRange(range.payload) }, modifier = Modifier.weight(1f)) { Text("应用 ${range.title}") }
+                    OutlinedButton(onClick = { model.deleteShortcut(range.key) }) { Text("删除") }
+                }
+            }
+        }
         Button(
             onClick = { if (model.copyQuickConversionIntoDiagnostic()) nav.navigate(Routes.DIAGNOSTIC) },
             modifier = Modifier.fillMaxWidth().testTag("copy_to_diagnostic"),

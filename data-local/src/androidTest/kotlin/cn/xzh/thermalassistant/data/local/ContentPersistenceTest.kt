@@ -61,6 +61,17 @@ class ContentPersistenceTest {
         assertFalse(repository.rollback())
     }
 
+    @Test
+    fun commonRangeAndFavoritePersistAndCanBeDeleted() = runBlocking {
+        val dao = database.userShortcutDao()
+        dao.upsert(UserShortcutEntity("range:0:100", "RANGE", "0 ～ 100", "0|100", 1, true))
+        assertEquals("0|100", dao.observeAll().first().single().payload)
+        dao.setFavorite("range:0:100", false)
+        assertFalse(dao.observeAll().first().single().favorite)
+        dao.delete("range:0:100")
+        assertTrue(dao.observeAll().first().isEmpty())
+    }
+
     private fun bundle(version: String, title: String, keyword: String) = ContentBundle(
         schemaVersion = 1,
         version = version,

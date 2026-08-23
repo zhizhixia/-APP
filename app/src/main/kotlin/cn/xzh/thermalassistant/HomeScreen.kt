@@ -23,6 +23,7 @@ import androidx.navigation.NavController
 @Composable
 fun HomeScreen(nav: NavController, model: MainViewModel) {
     val shortcuts by model.shortcuts.collectAsState()
+    val toolShortcuts = shortcuts.filter { it.kind == "TOOL" }
     val contentState by model.contentState.collectAsState()
     val history by model.history.collectAsState()
     AppScaffold("热控助手", nav, showBack = false, showBottomBar = true) { padding ->
@@ -59,9 +60,9 @@ fun HomeScreen(nav: NavController, model: MainViewModel) {
                     }
                 }
             }
-            if (shortcuts.isNotEmpty()) {
+            if (toolShortcuts.isNotEmpty()) {
                 item { SectionTitle("最近工具与收藏") }
-                shortcuts.take(3).forEach { shortcut ->
+                toolShortcuts.take(3).forEach { shortcut ->
                     item {
                         HomeEntryCard(
                             (if (shortcut.favorite) "★ " else "") + shortcut.title,

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 data class DiagnosticFormState(
     val rangeMin: String = "-50",
@@ -54,6 +55,8 @@ enum class SaveStatus { IDLE, SAVING, FAILED }
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as ThermalAssistantApplication
     private val repository = app.diagnosticSessionRepository
+    private var draftEdited = false
+    private var draftSaveJob: Job? = null
 
     private val _form = MutableStateFlow(DiagnosticFormState())
     val form: StateFlow<DiagnosticFormState> = _form.asStateFlow()
@@ -93,47 +96,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             val saved = app.diagnosticDraftRepository.draft.first()
-            _form.value = DiagnosticFormState(saved.rangeMin, saved.rangeMax, saved.measuredMilliamp, saved.dcsValue)
-            _wizard.value = DiagnosticWizardState(
-                loopType = saved.loopType.toEnumOr(TemperatureLoopType.TEMPERATURE_TRANSMITTER),
-                symptom = saved.symptom.toEnumOr(TemperatureSymptom.LOCAL_DCS_MISMATCH),
-                evidence = decodeEvidence(saved.evidence),
-                userConclusion = saved.userConclusion,
-                prefillSummary = saved.prefillSummary,
-            )
+            if (!draftEdited) {
+                _form.value = DiagnosticFormState(saved.rangeMin, saved.rangeMax, saved.measuredMilliamp, saved.dcsValue)
+                _wizard.value = DiagnosticWizardState(
+                    loopType = saved.loopType.toEnumOr(TemperatureLoopType.TEMPERATURE_TRANSMITTER),
+                    symptom = saved.symptom.toEnumOr(TemperatureSymptom.LOCAL_DCS_MISMATCH),
+                    evidence = decodeEvidence(saved.evidence),
+                    userConclusion = saved.userConclusion,
+                    prefillSummary = saved.prefillSummary,
+                    namurNe43Enabled = saved.namurEnabled,
+                )
+            }
         }
     }
 
     fun updateForm(transform: (DiagnosticFormState) -> DiagnosticFormState) {
+        draftEdited = true
         _form.value = transform(_form.value).copy(error = null)
         persistDraft()
     }
 
     fun setLoopType(loopType: TemperatureLoopType) {
+        draftEdited = true
         _wizard.value = _wizard.value.copy(loopType = loopType, evidence = emptyMap())
         persistDraft()
     }
 
     fun setSymptom(symptom: TemperatureSymptom) {
+        draftEdited = true
         _wizard.value = _wizard.value.copy(symptom = symptom)
         persistDraft()
     }
 
     fun setEvidence(key: EvidenceKey, status: EvidenceStatus) {
+        draftEdited = true
         _wizard.value = _wizard.value.copy(evidence = _wizard.value.evidence + (key to status))
         persistDraft()
     }
 
     fun setNamurEnabled(enabled: Boolean) {
+        draftEdited = true
         _wizard.value = _wizard.value.copy(namurNe43Enabled = enabled)
+        persistDraft()
     }
 
     fun setUserConclusion(value: String) {
+        draftEdited = true
         _wizard.value = _wizard.value.copy(userConclusion = value)
         persistDraft()
     }
 
     fun startDiagnosticFromTool(loopType: TemperatureLoopType, summary: String) {
+        draftEdited = true
         _wizard.value = _wizard.value.copy(loopType = loopType, prefillSummary = summary, evidence = emptyMap())
         persistDraft()
     }
@@ -181,7 +195,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun copyQuickConversionIntoDiagnostic(): Boolean {
         val expected = quickExpectedValue() ?: return formError()
         updateForm { it.copy(dcsValue = expected.toString()) }
-        setLoopType(TemperatureLoopType.TEMPERATURE_TRANSMITTER)
+        _wizard.value = _wizard.value.copy(
+            loopType = TemperatureLoopType.TEMPERATURE_TRANSMITTER,
+            evidence = emptyMap(),
+            prefillSummary = "4–20 mA：${_form.value.measuredMilliamp} mA → $expected",
+        )
+        persistDraft()
         return true
     }
 
@@ -240,6 +259,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { app.userShortcutDao.setFavorite(key, favorite) }
     }
 
+    fun saveCommonRange() {
+        val minimum = _form.value.rangeMin.trim()
+        val maximum = _form.value.rangeMax.trim()
+        val minValue = minimum.replace(',', '.').toDoubleOrNull() ?: run { formError(); return }
+        val maxValue = maximum.replace(',', '.').toDoubleOrNull() ?: run { formError(); return }
+        if (minValue == maxValue) { formError(); return }
+        val key = "range:${minValue}:${maxValue}"
+        viewModelScope.launch {
+            app.userShortcutDao.upsert(
+                UserShortcutEntity(key, "RANGE", "$minimum ～ $maximum", "$minimum|$maximum", System.currentTimeMillis(), true),
+            )
+        }
+    }
+
+    fun applyCommonRange(payload: String) {
+        val values = payload.split('|', limit = 2)
+        if (values.size == 2) updateForm { it.copy(rangeMin = values[0], rangeMax = values[1]) }
+    }
+
+    fun deleteShortcut(key: String) {
+        viewModelScope.launch { app.userShortcutDao.delete(key) }
+    }
+
     fun rollbackContent(onResult: (Boolean) -> Unit) {
         viewModelScope.launch { onResult(app.contentRepository.rollback()) }
     }
@@ -251,7 +293,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun persistDraft() {
         val form = _form.value
         val wizard = _wizard.value
-        viewModelScope.launch {
+        draftSaveJob?.cancel()
+        draftSaveJob = viewModelScope.launch {
             app.diagnosticDraftRepository.save(
                 PersistedDiagnosticDraft(
                     form.rangeMin,
@@ -263,6 +306,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     wizard.evidence.entries.joinToString(";") { "${it.key.name}=${it.value.name}" },
                     wizard.userConclusion,
                     wizard.prefillSummary,
+                    wizard.namurNe43Enabled,
                 ),
             )
         }

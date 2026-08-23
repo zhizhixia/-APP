@@ -25,7 +25,9 @@ class OfflineUiCoverageTest {
         composeRule.onNodeWithTag("tool_signal").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("quick_measured_ma").assertIsDisplayed()
         composeRule.onNodeWithTag("quick_result").assertIsDisplayed()
-        composeRule.onNodeWithTag("copy_to_diagnostic").assertIsDisplayed()
+        composeRule.onNodeWithTag("copy_to_diagnostic").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("diagnostic_prefill").assertIsDisplayed()
+        composeRule.onNodeWithTag("dcs_value").assertIsDisplayed()
     }
 
     @Test

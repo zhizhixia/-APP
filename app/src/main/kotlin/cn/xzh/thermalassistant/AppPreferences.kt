@@ -70,6 +70,7 @@ class DiagnosticDraftRepository(private val context: Context) {
         val evidence = stringPreferencesKey("draft_evidence")
         val userConclusion = stringPreferencesKey("draft_user_conclusion")
         val prefillSummary = stringPreferencesKey("draft_prefill_summary")
+        val namurEnabled = booleanPreferencesKey("draft_namur_enabled")
     }
 
     val draft: Flow<PersistedDiagnosticDraft> = context.preferencesDataStore.data.map { preferences ->
@@ -83,6 +84,7 @@ class DiagnosticDraftRepository(private val context: Context) {
             evidence = preferences[Keys.evidence] ?: "",
             userConclusion = preferences[Keys.userConclusion] ?: "",
             prefillSummary = preferences[Keys.prefillSummary] ?: "",
+            namurEnabled = preferences[Keys.namurEnabled] ?: false,
         )
     }
 
@@ -97,6 +99,7 @@ class DiagnosticDraftRepository(private val context: Context) {
             it[Keys.evidence] = draft.evidence
             it[Keys.userConclusion] = draft.userConclusion
             it[Keys.prefillSummary] = draft.prefillSummary
+            it[Keys.namurEnabled] = draft.namurEnabled
         }
     }
 }
@@ -111,4 +114,5 @@ data class PersistedDiagnosticDraft(
     val evidence: String,
     val userConclusion: String,
     val prefillSummary: String,
+    val namurEnabled: Boolean,
 )

@@ -37,10 +37,10 @@
 
 ```text
 .\scripts\gradlew-safe.ps1 test lintDebug assembleDebug :app:connectedDebugAndroidTest :data-local:connectedDebugAndroidTest
-API 36: BUILD SUCCESSFUL；app 6 tests；data-local 3 tests
+API 36: BUILD SUCCESSFUL；app 6 tests；data-local 4 tests
 
 .\scripts\gradlew-safe.ps1 :app:connectedDebugAndroidTest :data-local:connectedDebugAndroidTest
-API 26: BUILD SUCCESSFUL；app 6 tests；data-local 3 tests
+API 26: BUILD SUCCESSFUL；app 6 tests；data-local 4 tests
 ```
 
 其中纯 JVM 证据还包括：12,026 个 NIST 表点、计算核心 25 项测试、诊断引擎 9 项测试与 16,384 条证据组合路径（见 M2–M4 验证文档）。
