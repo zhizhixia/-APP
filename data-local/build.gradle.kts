@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -19,5 +20,15 @@ android {
 dependencies {
     implementation(project(":content-model"))
     implementation(project(":diagnostic-engine"))
+    implementation(libs.androidx.room.ktx)
+    api(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
+
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
