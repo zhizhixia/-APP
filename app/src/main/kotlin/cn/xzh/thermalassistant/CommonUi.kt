@@ -39,7 +39,7 @@ fun AppScaffold(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (showBack) OutlinedButton(onClick = navController::popBackStack) { Text("返回") }
+                if (showBack) OutlinedButton(onClick = navController::popBackStack, modifier = Modifier.testTag("app_back")) { Text("返回") }
                 Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
         },

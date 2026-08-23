@@ -3,19 +3,19 @@
 - 日期：2026-08-24
 - 构建环境：Windows，JDK 17，Gradle 9.4.1，Android SDK Build Tools 36.0.0
 - 交付版本：0.1.0（versionCode 1），最低 Android 8.0 / API 26
-- 结论：内部测试 APK 已就绪；正式发布与真机验收尚未完成
+- 结论：批准的软件范围已完成并形成真机验收候选包；第一版正式验收仍等待当前 Android 真机离线走查
 
 ## 自动化与构建
 
 ```text
 .\scripts\gradlew-safe.ps1 test lintDebug assembleDebug :app:assembleRelease
 BUILD SUCCESSFUL
-JVM: calculation-core 25，diagnostic-engine 9，content-model 6；共 40，失败 0
+JVM: calculation-core 29，diagnostic-engine 15，content-model 6；共 50，失败 0
 Lint: 0 errors，4 warnings
 
 .\scripts\gradlew-safe.ps1 :app:connectedDebugAndroidTest :data-local:connectedDebugAndroidTest
-API 26: app 6，data-local 4，失败 0
-API 36: app 6，data-local 4，失败 0
+API 26: app 11，data-local 5，失败 0
+API 36: app 11，data-local 5，失败 0
 
 git diff --check
 通过（仅提示工作区 LF/CRLF 转换，不存在空白错误）
@@ -27,7 +27,7 @@ Lint 的 4 项警告均为已批准工具链/目标版本提示，无错误。Re
 
 - 文件：`dist/thermal-assistant-0.1.0-debug.apk`
 - 大小：14,140,252 字节
-- SHA-256：`D4BFAE4C7794BC7B915197A37D570311A16937ADCD6593D098E552D1A824A2E7`
+- SHA-256：`9C820E687FD42E70060DE4AB437EC02DCE5E23E6C0218EA5F4B92709C4DB0C0F`
 - 签名验证：APK Signature Scheme v2 通过，1 个签名者
 - 证书：`C=US, O=Android, CN=Android Debug`
 - 用途：内部测试与真机试用，不作为应用商店正式发布包
@@ -46,10 +46,9 @@ Lint 的 4 项警告均为已批准工具链/目标版本提示，无错误。Re
 
 - API 26：关闭 Wi-Fi/移动数据后冷启动，`cn.xzh.thermalassistant/.MainActivity` 恢复，首页与内置资料版本可见。
 - API 36：关闭 Wi-Fi/移动数据后安装最终 APK 并冷启动，Activity 返回 `Status: ok`、`LaunchState: COLD`，首页包与“热控助手”文本可见。
-- Android 测试覆盖换算进入排查、离线知识搜索、草稿恢复、记录保存/重建、未配置更新服务的可理解失败。
+- Android 测试覆盖全部换算页面、结构化换算带入、完整排查表单与测量、离线知识/来源搜索、详细草稿恢复、记录保存/重建/删除、数据库 2→4 迁移和未配置更新服务的可理解失败。
 
-## 尚需所有者完成
+## 尚需完成
 
 1. 在真实 Android 手机上完成 `acceptance-ledger.md` 所列离线最小走查。
 2. 正式发布前生成并安全保管发布密钥，以该密钥签名 Release APK。
-3. 部署资料更新服务后，将固定 HTTPS 地址和对应验证公钥随新 APK 发布，再执行生产包成功/失败/回退验收。

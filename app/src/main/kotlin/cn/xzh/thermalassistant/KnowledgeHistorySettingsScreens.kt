@@ -1,5 +1,8 @@
 package cn.xzh.thermalassistant
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,12 +21,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,7 +44,12 @@ fun KnowledgeScreen(nav: NavController, model: MainViewModel) {
     val allCards by model.knowledgeCards.collectAsState()
     val searchResults by model.knowledgeSearch.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = if (query.isBlank()) allCards else searchResults
+    var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    val shown = when {
+        query.isNotBlank() -> searchResults
+        selectedCategory != null -> allCards.filter { it.category == selectedCategory }
+        else -> allCards
+    }
     AppScaffold("离线知识", nav, showBottomBar = true) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).testTag("knowledge_list"),
@@ -51,6 +61,7 @@ fun KnowledgeScreen(nav: NavController, model: MainViewModel) {
                     value = query,
                     onValueChange = {
                         query = it
+                        selectedCategory = null
                         if (it.isBlank()) model.clearKnowledgeSearch() else model.searchKnowledge(it)
                     },
                     label = { Text("离线全文检索") },
@@ -61,7 +72,27 @@ fun KnowledgeScreen(nav: NavController, model: MainViewModel) {
             if (allCards.isNotEmpty()) {
                 item { Text("已载入 ${allCards.size} 张离线知识卡", modifier = Modifier.testTag("knowledge_loaded")) }
             }
-            if (shown.isEmpty()) item { Text(if (query.isBlank()) "正在导入内置资料…" else "未找到相关资料") }
+            if (shown.isEmpty()) {
+                item { Text(if (query.isBlank()) "正在导入内置资料…" else "未找到相关资料；可从以下离线分类浏览") }
+                if (query.isNotBlank()) {
+                    allCards.map(KnowledgeCardEntity::category).distinct().forEach { category ->
+                        item {
+                            OutlinedButton(
+                                onClick = { query = ""; selectedCategory = category; model.clearKnowledgeSearch() },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("查看 $category 分类") }
+                        }
+                    }
+                }
+            }
+            selectedCategory?.let { category ->
+                item {
+                    OutlinedButton(
+                        onClick = { selectedCategory = null },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("当前分类：$category｜返回全部") }
+                }
+            }
             items(shown, key = KnowledgeCardEntity::uid) { card ->
                 Card(onClick = { nav.navigate(Routes.knowledge(card.cardId)) }, modifier = Modifier.fillMaxWidth().testTag("knowledge_${card.cardId}")) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -125,8 +156,12 @@ fun HistoryScreen(nav: NavController, model: MainViewModel) {
 @Composable
 fun HistoryDetailScreen(nav: NavController, model: MainViewModel, sessionId: Long) {
     val history by model.history.collectAsState()
+    val measurementsBySession by model.historyMeasurements.collectAsState()
     val session = history.firstOrNull { it.id == sessionId }
+    val measurements = measurementsBySession[sessionId].orEmpty()
+    val context = LocalContext.current
     var showDelete by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(sessionId) { model.loadHistoryMeasurements(sessionId) }
     if (showDelete) {
         AlertDialog(
             onDismissRequest = { showDelete = false },
@@ -146,6 +181,39 @@ fun HistoryDetailScreen(nav: NavController, model: MainViewModel, sessionId: Lon
             item { Text(session.summary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("history_detail_summary")) }
             item { ResultLine("回路", loopName(session.loopType)) }
             item { ResultLine("现象", symptomName(session.symptom)) }
+            if (session.pointName.isNotBlank()) item { ResultLine("测点", session.pointName) }
+            if (session.deviceName.isNotBlank()) item { ResultLine("设备", session.deviceName) }
+            if (session.sensorType != "UNKNOWN") item { ResultLine("传感器", session.sensorType) }
+            if (session.rtdWiring != "UNKNOWN") item { ResultLine("RTD 接线", session.rtdWiring) }
+            if (session.coldJunctionMode != "UNKNOWN") item {
+                ResultLine("冷端处理", session.coldJunctionMode + (session.coldJunctionCelsius?.let { " / ${it.format(2)} ℃" } ?: ""))
+            }
+            if (session.transmitterInputType != "UNKNOWN") item { ResultLine("变送器输入", session.transmitterInputType) }
+            if (session.loopType == "TEMPERATURE_TRANSMITTER" || session.loopType == "LOCAL_VS_DCS") {
+                item {
+                    ResultLine(
+                        "变送器输出",
+                        "${session.transmitterOutputSignal} / ${session.transmitterSignalMinimum.format(3)}～${session.transmitterSignalMaximum.format(3)} ${session.transmitterSignalUnit}",
+                    )
+                }
+                session.transmitterRangeMinimum?.let { minimum ->
+                    session.transmitterRangeMaximum?.let { maximum ->
+                        item { ResultLine("变送器量程", "${minimum.format(3)}～${maximum.format(3)} ${session.transmitterEngineeringUnit}") }
+                    }
+                }
+                item {
+                    ResultLine(
+                        "DCS 输入",
+                        "${session.dcsInputSignal} / ${session.dcsSignalMinimum.format(3)}～${session.dcsSignalMaximum.format(3)} ${session.dcsSignalUnit}",
+                    )
+                }
+                session.dcsRangeMinimum?.let { minimum ->
+                    session.dcsRangeMaximum?.let { maximum ->
+                        item { ResultLine("DCS 量程", "${minimum.format(3)}～${maximum.format(3)} ${session.dcsEngineeringUnit}") }
+                    }
+                }
+                item { ResultLine("DCS 处理", session.dcsProcessing) }
+            }
             if (session.rangeMin != session.rangeMax) item { ResultLine("量程", "${session.rangeMin.format(3)} ～ ${session.rangeMax.format(3)}") }
             if (session.classification != "RULE_GUIDED") {
                 item { ResultLine("实测电流", "${session.measuredMilliamp.format(3)} mA") }
@@ -153,11 +221,31 @@ fun HistoryDetailScreen(nav: NavController, model: MainViewModel, sessionId: Lon
                 item { ResultLine("对应工程量", session.expectedProcessValue?.format(3) ?: "—") }
                 item { ResultLine("偏差", session.deviation?.format(3) ?: "—") }
             }
+            if (measurements.isNotEmpty()) {
+                item { SectionTitle("实测值") }
+                items(measurements) { measurement ->
+                    Text(
+                        "• ${if (measurement.selected) "当前｜" else "历史｜"}${measurementLocationName(measurement.location)}" +
+                            (measurement.locationDetail.takeIf(String::isNotBlank)?.let { "（$it）" } ?: "") + "｜${measurement.displayName}：" +
+                            (measurement.contactState?.let(::contactStateName) ?: "${measurement.value?.format(4) ?: "—"} ${measurement.unit}") +
+                            (measurement.note.takeIf(String::isNotBlank)?.let { "｜$it" } ?: ""),
+                    )
+                }
+            }
+            if (session.facts.isNotBlank()) { item { SectionTitle("计算事实") }; items(session.facts.lines()) { Text("• $it") } }
+            if (session.missingInformation.isNotBlank()) { item { SectionTitle("缺少信息") }; items(session.missingInformation.lines()) { Text("• $it") } }
             if (session.evidenceSummary.isNotBlank()) { item { SectionTitle("证据") }; items(session.evidenceSummary.lines()) { Text("• $it") } }
             if (session.contradictions.isNotBlank()) { item { SectionTitle("矛盾点") }; items(session.contradictions.lines()) { Text("• $it") } }
             if (session.candidateCauses.isNotBlank()) { item { SectionTitle("候选原因") }; items(session.candidateCauses.lines()) { Text("• $it") } }
             if (session.nextSteps.isNotBlank()) { item { SectionTitle("下一步") }; items(session.nextSteps.lines()) { Text("• ${it.replace('｜', '\n')}") } }
             if (session.userConclusion.isNotBlank()) { item { SectionTitle("现场结论") }; item { Text(session.userConclusion) } }
+            if (session.sessionNote.isNotBlank()) { item { SectionTitle("现场备注") }; item { Text(session.sessionNote) } }
+            item {
+                OutlinedButton(
+                    onClick = { copyHistoryRecord(context, session, measurements.map { "${measurementLocationName(it.location)} ${it.locationDetail} ${it.displayName} ${it.value ?: it.contactState.orEmpty()} ${it.unit}" }) },
+                    modifier = Modifier.fillMaxWidth().testTag("copy_record"),
+                ) { Text("复制记录摘要") }
+            }
             item { OutlinedButton(onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth().testTag("delete_record")) { Text("删除这条本地记录") } }
         }
     }
@@ -231,3 +319,46 @@ private fun SettingSwitch(label: String, checked: Boolean, tag: String, onChange
 private fun themeLabel(theme: ThemePreference) = when (theme) { ThemePreference.SYSTEM -> "跟随系统"; ThemePreference.LIGHT -> "浅色"; ThemePreference.DARK -> "深色" }
 private fun loopName(value: String) = runCatching { loopLabel(cn.xzh.thermalassistant.diagnostic.TemperatureLoopType.valueOf(value)) }.getOrDefault(value)
 private fun symptomName(value: String) = runCatching { symptomLabel(cn.xzh.thermalassistant.diagnostic.TemperatureSymptom.valueOf(value)) }.getOrDefault(value)
+
+private fun measurementLocationName(value: String): String = when (value) {
+    "SENSOR_TERMINAL" -> "传感器端"
+    "JUNCTION_BOX" -> "接线盒"
+    "TRANSMITTER_INPUT" -> "变送器输入"
+    "TRANSMITTER_OUTPUT" -> "变送器输出"
+    "DCS_INPUT" -> "DCS 输入端"
+    "LOCAL_DISPLAY" -> "就地显示"
+    "PROCESS_REFERENCE" -> "工艺参考"
+    else -> "自定义位置"
+}
+
+private fun contactStateName(value: String): String = when (value) {
+    "OPEN" -> "断开"
+    "CLOSED" -> "导通"
+    "INTERMITTENT" -> "间歇"
+    else -> "未知"
+}
+
+private fun copyHistoryRecord(
+    context: Context,
+    session: DiagnosticSessionEntity,
+    measurements: List<String>,
+) {
+    val text = buildString {
+        appendLine("热控助手排查记录")
+        if (session.pointName.isNotBlank()) appendLine("测点：${session.pointName}")
+        if (session.deviceName.isNotBlank()) appendLine("设备：${session.deviceName}")
+        appendLine("回路：${loopName(session.loopType)}")
+        appendLine("现象：${symptomName(session.symptom)}")
+        appendLine("结论：${session.summary}")
+        if (measurements.isNotEmpty()) {
+            appendLine("实测值：")
+            measurements.forEach { appendLine("- $it") }
+        }
+        if (session.facts.isNotBlank()) appendLine("计算事实：\n${session.facts}")
+        if (session.contradictions.isNotBlank()) appendLine("矛盾点：\n${session.contradictions}")
+        if (session.nextSteps.isNotBlank()) appendLine("下一步：\n${session.nextSteps}")
+        append("提示：本记录为现场辅助，不替代安全规程。")
+    }
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("热控排查记录", text))
+}

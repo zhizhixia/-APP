@@ -86,7 +86,18 @@ abstract class ContentDao {
         }
         insertVersion(ContentVersionEntity(bundle.version, bundle.releasedAt, importedAtEpochMillis, source))
         insertCards(cards)
-        insertFts(cards.map { KnowledgeCardFtsEntity(it.uid, it.title, it.summary, it.body, it.keywords) })
+        insertFts(
+            cards.map {
+                KnowledgeCardFtsEntity(
+                    it.uid,
+                    it.title,
+                    it.summary,
+                    it.body,
+                    it.keywords,
+                    "${it.sourceTitle} ${it.sourceEdition} ${it.sourcePublisher}",
+                )
+            },
+        )
         insertState(
             ContentStateEntity(
                 activeVersion = bundle.version,

@@ -99,10 +99,26 @@ object FlowAndLevel {
             SquareRootLocation.NONE -> ConversionResult.Success(
                 DifferentialPressureFlowResult(
                     differentialPressurePercent = signalPercent,
-                    flowPercent = null,
+                    flowPercent = sqrt(signalPercent / 100.0) * 100.0,
                 ),
             )
         }
+    }
+
+    fun flowPercentFromDifferentialPressurePercent(
+        differentialPressurePercent: Double,
+    ): ConversionResult<Double> {
+        if (!differentialPressurePercent.isFinite() || differentialPressurePercent !in 0.0..100.0) {
+            return ConversionResult.OutOfRange(0.0, 100.0)
+        }
+        return ConversionResult.Success(sqrt(differentialPressurePercent / 100.0) * 100.0)
+    }
+
+    fun differentialPressurePercentFromFlowPercent(flowPercent: Double): ConversionResult<Double> {
+        if (!flowPercent.isFinite() || flowPercent !in 0.0..100.0) {
+            return ConversionResult.OutOfRange(0.0, 100.0)
+        }
+        return ConversionResult.Success(flowPercent * flowPercent / 100.0)
     }
 
     fun validateSquareRootConfiguration(
@@ -153,6 +169,7 @@ object FlowAndLevel {
         processDensityKilogramsPerCubicMeter: Double,
         positiveSideStaticPressurePascal: Double = 0.0,
         negativeSideStaticPressurePascal: Double = 0.0,
+        gravityMetersPerSecondSquared: Double = STANDARD_GRAVITY_METERS_PER_SECOND_SQUARED,
     ): ConversionResult<DifferentialLevelRange> {
         if (measurementHeightMeters < 0.0 ||
             !positiveSideStaticPressurePascal.isFinite() ||
@@ -161,7 +178,11 @@ object FlowAndLevel {
             return ConversionResult.InvalidInput("测量高度必须非负，迁移压力必须有限")
         }
         val span = when (
-            val result = hydrostaticPressure(measurementHeightMeters, processDensityKilogramsPerCubicMeter)
+            val result = hydrostaticPressure(
+                measurementHeightMeters,
+                processDensityKilogramsPerCubicMeter,
+                gravityMetersPerSecondSquared,
+            )
         ) {
             is ConversionResult.Success -> result.value
             is ConversionResult.InvalidInput -> return result

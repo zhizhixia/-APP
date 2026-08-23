@@ -9,6 +9,14 @@ import kotlin.test.assertTrue
 
 class ThermocoupleTest {
     @Test
+    fun `forward differential emf subtracts cold junction emf and round trips`() {
+        val differential = Thermocouple.differentialEmf(ThermocoupleType.K, 100.0, 25.0)
+        val millivolt = assertIs<ConversionResult.Success<Double>>(differential).value
+        assertEquals(3.096, millivolt, 0.002)
+        val recovered = Thermocouple.hotJunctionTemperature(ThermocoupleType.K, millivolt, 25.0)
+        assertEquals(100.0, assertIs<ConversionResult.Success<Double>>(recovered).value, 1e-6)
+    }
+    @Test
     fun `matches every NIST SRD 60 table point`() {
         for (type in ThermocoupleType.entries) {
             val points = readNistTable(type)

@@ -22,6 +22,12 @@ data class DiagnosticMeasurementEntity(
     val sessionId: Long = 0,
     val kind: String,
     val displayName: String,
-    val value: Double,
+    val value: Double?,
     val unit: String,
+    val location: String = "CUSTOM",
+    val locationDetail: String = "",
+    val contactState: String? = null,
+    val recordedAtEpochMillis: Long? = null,
+    val note: String = "",
+    val selected: Boolean = true,
 )

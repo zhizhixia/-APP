@@ -8,6 +8,17 @@ import cn.xzh.thermalassistant.content.ContentBundle
 import cn.xzh.thermalassistant.content.KnowledgeCard
 import cn.xzh.thermalassistant.content.KnowledgeSection
 import cn.xzh.thermalassistant.content.SourceMetadata
+import cn.xzh.thermalassistant.diagnostic.DiagnosticEvaluation
+import cn.xzh.thermalassistant.diagnostic.DiagnosticFact
+import cn.xzh.thermalassistant.diagnostic.DiagnosticMeasurement
+import cn.xzh.thermalassistant.diagnostic.DiagnosticSessionSnapshot
+import cn.xzh.thermalassistant.diagnostic.LoopConfiguration
+import cn.xzh.thermalassistant.diagnostic.MeasurementKind
+import cn.xzh.thermalassistant.diagnostic.MeasurementLocation
+import cn.xzh.thermalassistant.diagnostic.RtdWiring
+import cn.xzh.thermalassistant.diagnostic.TemperatureLoopType
+import cn.xzh.thermalassistant.diagnostic.TemperatureSensorType
+import cn.xzh.thermalassistant.diagnostic.TemperatureSymptom
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -41,6 +52,7 @@ class ContentPersistenceTest {
         repository.importAndActivate(bundle("builtin-1", "内置热电阻", "Pt100"), "BUILTIN", 1)
         assertEquals("builtin-1", repository.state()?.activeVersion)
         assertEquals("内置热电阻", repository.search("Pt100").single().title)
+        assertEquals("内置热电阻", repository.search("机构").single().title)
 
         repository.importAndActivate(bundle("update-2", "更新热电阻", "Pt100 三线制"), "SIGNED_UPDATE", 2)
         assertEquals("update-2", repository.state()?.activeVersion)
@@ -70,6 +82,62 @@ class ContentPersistenceTest {
         assertFalse(dao.observeAll().first().single().favorite)
         dao.delete("range:0:100")
         assertTrue(dao.observeAll().first().isEmpty())
+    }
+
+    @Test
+    fun fullDiagnosticConfigurationAndMeasurementsPersistAndDeleteTogether() = runBlocking {
+        val repository = DiagnosticSessionRepository(database.diagnosticSessionDao())
+        val configuration = LoopConfiguration(
+            loopType = TemperatureLoopType.RTD_DIRECT,
+            sensorType = TemperatureSensorType.PT100,
+            rtdWiring = RtdWiring.THREE_WIRE,
+            pointName = "1A 给水温度",
+            deviceName = "TE-101",
+            note = "停电隔离后测量",
+        )
+        val measurement = DiagnosticMeasurement(
+            id = "m1",
+            kind = MeasurementKind.RESISTANCE,
+            location = MeasurementLocation.JUNCTION_BOX,
+            value = 109.7347,
+            unit = "Ω",
+            locationDetail = "A-B",
+            recordedAtEpochMillis = 1234,
+            note = "三线并线前",
+        )
+        val id = repository.saveFull(
+            snapshot = DiagnosticSessionSnapshot(
+                loopType = configuration.loopType,
+                symptom = TemperatureSymptom.INDICATION_HIGH,
+                configuration = configuration,
+                measurements = listOf(measurement),
+            ),
+            evaluation = DiagnosticEvaluation(
+                conclusion = "已形成事实",
+                candidateCauses = emptyList(),
+                nextChecks = emptyList(),
+                contradictions = emptyList(),
+                facts = listOf(DiagnosticFact("rtd", "109.7347 Ω 对应 25 ℃", "m1", 25.0, "℃")),
+            ),
+            legacyInput = null,
+            legacyResult = null,
+            userConclusion = "端子正常",
+            createdAtEpochMillis = 10,
+        )
+
+        val session = repository.findById(id)!!
+        assertEquals("1A 给水温度", session.pointName)
+        assertEquals("PT100", session.sensorType)
+        assertEquals("THREE_WIRE", session.rtdWiring)
+        assertTrue(session.facts.contains("25 ℃"))
+        val restored = repository.findMeasurements(id).single()
+        assertEquals("JUNCTION_BOX", restored.location)
+        assertEquals("A-B", restored.locationDetail)
+        assertEquals("三线并线前", restored.note)
+        assertEquals(1234L, restored.recordedAtEpochMillis)
+
+        repository.deleteById(id)
+        assertTrue(repository.findMeasurements(id).isEmpty())
     }
 
     private fun bundle(version: String, title: String, keyword: String) = ContentBundle(

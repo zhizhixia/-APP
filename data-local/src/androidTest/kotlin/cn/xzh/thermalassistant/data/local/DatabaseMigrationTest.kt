@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DatabaseMigrationTest {
     @Test
-    fun migrateTwoToThreePreservesSessionAndValidatesCurrentSchema() = runBlocking {
+    fun migrateTwoToFourPreservesSessionAndMeasurementsAndValidatesCurrentSchema() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "manual-migration-test"
         context.deleteDatabase(name)
@@ -35,14 +35,22 @@ class DatabaseMigrationTest {
         legacy.writableDatabase.execSQL(
             "INSERT INTO diagnostic_sessions (id, createdAtEpochMillis, rangeMin, rangeMax, measuredMilliamp, dcsValue, expectedProcessValue, deviation, classification, summary, candidateCauses, nextSteps) VALUES (1, 1, 0, 100, 12, 50, 50, 0, 'MATCH', '保留记录', '', '复核')",
         )
+        legacy.writableDatabase.execSQL(
+            "INSERT INTO diagnostic_measurements (id, sessionId, kind, displayName, value, unit) VALUES (1, 1, 'LOOP_CURRENT', '实测电流', 12, 'mA')",
+        )
         legacy.close()
 
         val migrated = Room.databaseBuilder(context, ThermalAssistantDatabase::class.java, name)
-            .addMigrations(ThermalAssistantDatabase.MIGRATION_2_3)
+            .addMigrations(ThermalAssistantDatabase.MIGRATION_2_3, ThermalAssistantDatabase.MIGRATION_3_4)
             .build()
         assertEquals("保留记录", migrated.diagnosticSessionDao().findById(1)?.summary)
         assertEquals("TEMPERATURE_TRANSMITTER", migrated.diagnosticSessionDao().findById(1)?.loopType)
         assertEquals(emptyList<String>(), migrated.contentDao().versions())
+        assertEquals("UNKNOWN", migrated.diagnosticSessionDao().findById(1)?.sensorType)
+        val measurement = migrated.diagnosticSessionDao().findMeasurements(1).single()
+        assertEquals(12.0, measurement.value ?: Double.NaN, 0.0)
+        assertEquals("CUSTOM", measurement.location)
+        assertEquals(true, measurement.selected)
         migrated.close()
         context.deleteDatabase(name)
         Unit

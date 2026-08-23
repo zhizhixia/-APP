@@ -50,6 +50,7 @@ data class KnowledgeCardFtsEntity(
     val summary: String,
     val body: String,
     val keywords: String,
+    val source: String,
 )
 
 @Entity(tableName = "user_shortcuts")

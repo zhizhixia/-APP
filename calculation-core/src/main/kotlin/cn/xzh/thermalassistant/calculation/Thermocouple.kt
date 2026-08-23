@@ -97,6 +97,26 @@ object Thermocouple {
         return temperatureFromEmf(type, measuredDifferentialMillivolt + coldJunctionEmf)
     }
 
+    fun differentialEmf(
+        type: ThermocoupleType,
+        hotJunctionCelsius: Double,
+        coldJunctionCelsius: Double,
+    ): ConversionResult<Double> {
+        val hot = when (val result = emfFromTemperature(type, hotJunctionCelsius)) {
+            is ConversionResult.Success -> result.value
+            is ConversionResult.OutOfRange -> return result
+            is ConversionResult.InvalidInput -> return result
+            is ConversionResult.Ambiguous -> error("热电偶正向计算不会产生歧义")
+        }
+        val cold = when (val result = emfFromTemperature(type, coldJunctionCelsius)) {
+            is ConversionResult.Success -> result.value
+            is ConversionResult.OutOfRange -> return result
+            is ConversionResult.InvalidInput -> return result
+            is ConversionResult.Ambiguous -> error("热电偶正向计算不会产生歧义")
+        }
+        return ConversionResult.Success(hot - cold)
+    }
+
     private fun evaluate(range: ThermocouplePolynomialRange, celsius: Double): Double {
         var polynomial = 0.0
         for (index in range.coefficients.indices.reversed()) {

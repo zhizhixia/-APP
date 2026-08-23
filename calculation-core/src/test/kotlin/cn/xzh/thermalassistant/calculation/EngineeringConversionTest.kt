@@ -6,6 +6,24 @@ import kotlin.test.assertIs
 
 class EngineeringConversionTest {
     @Test
+    fun `differential pressure and flow percentages round trip`() {
+        val flow = FlowAndLevel.flowPercentFromDifferentialPressurePercent(25.0)
+        assertEquals(50.0, assertIs<ConversionResult.Success<Double>>(flow).value, 1e-12)
+        val differential = FlowAndLevel.differentialPressurePercentFromFlowPercent(50.0)
+        assertEquals(25.0, assertIs<ConversionResult.Success<Double>>(differential).value, 1e-12)
+        assertIs<ConversionResult.OutOfRange>(FlowAndLevel.flowPercentFromDifferentialPressurePercent(-1.0))
+    }
+
+    @Test
+    fun `custom gravity is used in differential level range`() {
+        val result = FlowAndLevel.differentialLevelRange(
+            measurementHeightMeters = 2.0,
+            processDensityKilogramsPerCubicMeter = 1000.0,
+            gravityMetersPerSecondSquared = 10.0,
+        )
+        assertEquals(20_000.0, assertIs<ConversionResult.Success<DifferentialLevelRange>>(result).value.upperRangePascal, 1e-9)
+    }
+    @Test
     fun `engineering value keeps full precision separate from display precision`() {
         val value = EngineeringValue(
             value = 1.234_567_89,
@@ -30,6 +48,33 @@ class EngineeringConversionTest {
                 absoluteTolerance = 1e-12,
             )
         }
+    }
+
+    @Test
+    fun `custom voltage range maps bidirectionally with a reverse engineering range`() {
+        val engineering = calculationSuccess(
+            LinearScale.map(
+                value = 1.5,
+                inputMin = 0.5,
+                inputMax = 2.5,
+                outputMin = 200.0,
+                outputMax = -200.0,
+            ),
+        )
+        assertEquals(0.0, engineering, absoluteTolerance = 1e-12)
+        assertEquals(
+            1.5,
+            calculationSuccess(
+                LinearScale.map(
+                    value = engineering,
+                    inputMin = 200.0,
+                    inputMax = -200.0,
+                    outputMin = 0.5,
+                    outputMax = 2.5,
+                ),
+            ),
+            absoluteTolerance = 1e-12,
+        )
     }
 
     @Test
@@ -134,8 +179,9 @@ class EngineeringConversionTest {
             FlowAndLevel.validateSquareRootConfiguration(true, true),
         )
         assertEquals(
-            null,
-            conversionSuccess(FlowAndLevel.differentialPressureFlow(12.0, SquareRootLocation.NONE)).flowPercent,
+            kotlin.math.sqrt(0.5) * 100.0,
+            conversionSuccess(FlowAndLevel.differentialPressureFlow(12.0, SquareRootLocation.NONE)).flowPercent!!,
+            1e-12,
         )
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -64,11 +65,17 @@ fun HomeScreen(nav: NavController, model: MainViewModel) {
                 item { SectionTitle("最近工具与收藏") }
                 toolShortcuts.take(3).forEach { shortcut ->
                     item {
-                        HomeEntryCard(
-                            (if (shortcut.favorite) "★ " else "") + shortcut.title,
-                            "离线工具",
-                            "home_shortcut_${shortcut.key}",
-                        ) { nav.navigate(Routes.tool(shortcut.key)) }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HomeEntryCard(
+                                (if (shortcut.favorite) "★ " else "") + shortcut.title,
+                                "离线工具",
+                                "home_shortcut_${shortcut.key}",
+                            ) { nav.navigate(Routes.tool(shortcut.key)) }
+                            OutlinedButton(
+                                onClick = { model.deleteShortcut(shortcut.key) },
+                                modifier = Modifier.fillMaxWidth().testTag("delete_shortcut_${shortcut.key}"),
+                            ) { Text("从最近使用与收藏中删除") }
+                        }
                     }
                 }
             }

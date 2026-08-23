@@ -8,10 +8,10 @@
 
 - 页面：首页、换算分类、九类换算详情、完整温度排查、分层结果、知识、记录、详情、设置。
 - 计算：界面直接调用 `calculation-core`，没有复制公式到 UI。
-- 排查：四类回路与八类异常均可选择；证据状态使用类型化枚举；结果展示事实/规则结论、矛盾点、候选原因和下一步安全检查。
-- 状态：DataStore 保存排查草稿、主题、大字号、高对比度和显示精度；Activity 重建后草稿恢复。
-- Room：保存完整排查记录、证据、矛盾、用户结论；删除前显示确认对话框；收藏与最近工具持久化。
-- 迁移：2→3 迁移测试从真实旧表结构创建数据库，运行正式迁移并由 Room 校验最终 Schema，同时验证旧记录保留。
+- 排查：四类回路与八类异常均可选择；完整采集分度号、接线制、冷端、变送器/DCS 信号与量程、测点设备备注；同一位置可保留多次测量并选择当前值；结果分层展示事实、缺失信息、矛盾、候选原因三态和下一步安全检查。
+- 状态：DataStore 保存详细排查草稿、测量列表、主题、大字号、高对比度和显示精度；Activity 重建和往返完整计算器后草稿恢复。
+- Room：保存完整排查配置、测量位置/线对/单位/时间/备注/当前值、事实、缺失信息、证据、矛盾和用户结论；记录与首页快捷项均可确认删除。
+- 迁移：2→4 迁移测试从真实旧表结构创建数据库，运行正式迁移并由 Room 校验最终 Schema，同时验证旧记录、测量和新版 FTS 索引保留。
 - 无障碍：主要控件使用 Material 默认触控尺寸；状态不只依赖颜色；关键控件具有测试标签；现场模式支持 1.25 倍字体和高对比配色。
 
 ## M6：离线知识
@@ -20,7 +20,7 @@
 - 每张卡均显示来源标题、版本/版次、发布方和审核日期。
 - `ContentValidator` 拒绝不兼容 Schema、重复/非法 ID、孤立引用、缺失来源、非法日期、行列不一致和禁止现场动作。
 - 首次启动先校验内置 JSON，再在 Room 事务中导入并激活；当前内容不可用时重新导入只读内置版本。
-- FTS4 全文检索离线运行；导入、检索、切换与回退在 API 26/36 通过。
+- FTS4 全文检索覆盖标题、正文、标签/型号和来源，并按精确词、标题、标签、来源、正文排序；无结果时提供本地分类入口；导入、检索、切换与回退在 API 26/36 通过。
 - JSON Schema：`content-bundle.schema.json`、`update-manifest.schema.json`。
 
 ## M7：更新与回退
@@ -37,13 +37,13 @@
 
 ```text
 .\scripts\gradlew-safe.ps1 test lintDebug assembleDebug :app:connectedDebugAndroidTest :data-local:connectedDebugAndroidTest
-API 36: BUILD SUCCESSFUL；app 6 tests；data-local 4 tests
+API 36: BUILD SUCCESSFUL；app 11 tests；data-local 5 tests
 
 .\scripts\gradlew-safe.ps1 :app:connectedDebugAndroidTest :data-local:connectedDebugAndroidTest
-API 26: BUILD SUCCESSFUL；app 6 tests；data-local 4 tests
+API 26: BUILD SUCCESSFUL；app 11 tests；data-local 5 tests
 ```
 
-其中纯 JVM 证据还包括：12,026 个 NIST 表点、计算核心 25 项测试、诊断引擎 9 项测试与 16,384 条证据组合路径（见 M2–M4 验证文档）。
+其中纯 JVM 证据还包括：12,026 个 NIST 表点、计算核心 29 项测试、诊断引擎 15 项测试、内容模型 6 项测试与 16,384 条证据组合路径（见 M2–M4 验证文档）。
 
 ## 人工黑盒证据
 
