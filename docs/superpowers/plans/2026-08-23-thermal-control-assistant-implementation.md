@@ -70,7 +70,7 @@
 
 退出条件：空应用能构建、单元测试能运行、Debug APK 能生成。
 
-1. 安装项目隔离的 Gradle 9.4.1 与 Android SDK Command-line Tools；安装 platform 37、Build Tools 36.0.0、platform-tools 和一个 API 26/当前 API 测试镜像。
+1. 安装项目隔离的 Gradle 9.4.1 与 Android SDK Command-line Tools；安装 `platforms;android-37.0`、Build Tools 36.0.0、platform-tools 和一个 API 26/当前 API 测试镜像。
 2. 创建 Gradle Wrapper、版本目录、`settings.gradle.kts`、根构建脚本和 `.gitignore`。
 3. 建立模块：`app`、`calculation-core`、`diagnostic-engine`、`content-model`、`data-local`。
 4. 配置 Kotlin/Compose、lint、单元测试、仪器测试和统一 JVM 17。
