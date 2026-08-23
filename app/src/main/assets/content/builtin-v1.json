@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "version": "builtin-1",
+  "releasedAt": "2026-08-23",
+  "cards": [
+    {
+      "id": "card.rtd",
+      "category": "温度测量",
+      "title": "热电阻：类型、接线与现场判断",
+      "summary": "Pt100/Pt500/Pt1000 与 Cu50/Cu100 的识别、二三四线制差异及断路短路排查。",
+      "sections": [
+        {"heading": "原理", "body": "热电阻用电阻随温度变化的标准特性换算温度。先确认分度号和接线制式，再比较传感器端与输入卡端阻值。"},
+        {"heading": "现场要点", "body": "二线制包含总引线电阻；三线制依赖引线电阻平衡；四线制将激励与测量回路分开。测电阻前应按规程断电并隔离电子输入设备。"},
+        {"heading": "常见异常", "body": "开路、短路、端子接触不良、线阻偏大或不平衡、绝缘下降，以及 DCS 分度号配置不一致。开短路最终显示方向取决于设备组态。"}
+      ],
+      "keywords": ["Pt100", "Pt500", "Pt1000", "Cu50", "Cu100", "二线制", "三线制", "四线制", "开路", "短路"],
+      "relatedIds": ["card.temperature-transmitter"],
+      "source": {"title": "Industrial platinum resistance thermometers and platinum temperature sensors", "edition": "IEC 60751:2022", "publisher": "IEC", "url": "https://webstore.iec.ch/en/publication/63753", "reviewedAt": "2026-08-24"}
+    },
+    {
+      "id": "card.thermocouple",
+      "category": "温度测量",
+      "title": "热电偶：分度号、极性与冷端补偿",
+      "summary": "B/E/J/K/N/R/S/T 型热电偶的毫伏信号、补偿导线、极性和冷端检查。",
+      "sections": [
+        {"heading": "原理", "body": "热电偶输出与测量端和参考端的温差有关，温度换算必须明确分度号与冷端条件。"},
+        {"heading": "现场要点", "body": "从传感器到端子和输入卡逐段核对材料类型与极性，记录端子环境温度和设备冷端补偿方式。毫伏量级信号容易受接触电势、接地和干扰影响。"},
+        {"heading": "异常线索", "body": "极性反接常造成方向异常；补偿导线不匹配会引入附加热电势；断路时显示方向由输入设备的断偶处理决定。"}
+      ],
+      "keywords": ["热电偶", "K型", "B型", "毫伏", "mV", "补偿导线", "冷端", "极性", "断偶"],
+      "relatedIds": ["card.temperature-transmitter"],
+      "source": {"title": "Thermocouples - Part 1: EMF specifications and tolerances", "edition": "IEC 60584-1:2013", "publisher": "IEC", "url": "https://webstore.iec.ch/en/publication/2521", "reviewedAt": "2026-08-24"}
+    },
+    {
+      "id": "card.temperature-transmitter",
+      "category": "温度测量",
+      "title": "温度变送器 4–20 mA 链路",
+      "summary": "从传感器输入、变送器量程、回路电流到 DCS 缩放的逐段一致性检查。",
+      "sections": [
+        {"heading": "链路", "body": "先把传感器电阻或毫伏换算为理论温度，再把温度按变送器量程换算为 4–20 mA，最后按 DCS 量程换算为显示值。"},
+        {"heading": "诊断边界", "body": "NAMUR NE 43 阈值只在设备明确采用该规范时启用；不能把所有低于 4 mA 或高于 20 mA 的值自动判为同一种故障。"},
+        {"heading": "检查顺序", "body": "同步记录输入侧信号、输出电流、端子电压和 DCS 示值，逐段定位第一个不一致边界。"}
+      ],
+      "keywords": ["温度变送器", "4-20mA", "量程", "DCS", "NAMUR", "NE43", "供电", "负载"],
+      "relatedIds": ["card.rtd", "card.thermocouple", "card.pressure-transmitter"],
+      "source": {"title": "Standardization of the Signal Level for the Failure Information of Digital Transmitters", "edition": "NAMUR NE 043:2021-07-26", "publisher": "NAMUR", "url": "https://www.namur.net/en/publications/news-archive/ne-43-has-been-revised.html", "reviewedAt": "2026-08-24"}
+    },
+    {
+      "id": "card.pressure-switch",
+      "category": "压力仪表",
+      "title": "压力开关：设定点与回差",
+      "summary": "理解常开/常闭、上升或下降动作、复位点、回差和安全隔离。",
+      "sections": [
+        {"heading": "关键参数", "body": "记录量程、设定点、动作方向、接点初始状态、复位点和允许过压。回差是动作点与复位点的差，不能只测一个方向。"},
+        {"heading": "排查", "body": "先核对取压管路和阀位，再比较可靠压力参考与接点状态。检查端子、触点电阻和机械卡涩时须遵守设备隔离规程。"}
+      ],
+      "keywords": ["压力开关", "设定点", "回差", "常开", "常闭", "复位", "接点"],
+      "relatedIds": ["card.pressure-transmitter"],
+      "source": {"title": "Industrial-process control systems - Instruments with analogue inputs and two- or multi-position outputs - Part 2: Guidance for inspection and routine testing", "edition": "IEC 61003-2:2016", "publisher": "IEC", "url": "https://webstore.iec.ch/en/publication/25106", "reviewedAt": "2026-08-24"}
+    },
+    {
+      "id": "card.pressure-transmitter",
+      "category": "压力仪表",
+      "title": "压力变送器：表压、绝压与差压",
+      "summary": "核对压力类型、取压路径、单位、量程迁移和 4–20 mA 缩放。",
+      "sections": [
+        {"heading": "先确认压力基准", "body": "表压以环境大气压为参考，绝压以真空为参考，差压是两端压力之差；三者不能直接混用。"},
+        {"heading": "现场检查", "body": "检查一次阀、导压管、排污与冷凝状态，核对高低压侧、零点迁移、变送器量程和 DCS 单位。"}
+      ],
+      "keywords": ["压力变送器", "表压", "绝压", "差压", "导压管", "量程迁移", "零点"],
+      "relatedIds": ["card.dp-flow", "card.hydrostatic-level"],
+      "source": {"title": "Rosemount 3051S Series Pressure Transmitter Reference Manual", "edition": "00809-0200-4802, April 2024", "publisher": "Emerson", "url": "https://www.emerson.com/is/content/emerson/en/measurement-instrumentation/technical/products/pressure/documents/doc-rosemount-3051s-00809-0200-4802.pdf", "reviewedAt": "2026-08-24"}
+    },
+    {
+      "id": "card.dp-flow",
+      "category": "流量测量",
+      "title": "差压流量：开方位置与量程",
+      "summary": "差压与流量平方关系、变送器/DCS 开方位置及重复开方风险。",
+      "sections": [
+        {"heading": "关系", "body": "在一次元件和工况条件确定时，体积或质量流量通常与差压平方根成比例。"},
+        {"heading": "开方位置", "body": "必须确认变送器输出是线性差压还是已开方流量信号，并核对 DCS 是否再次开方；两处同时开方会导致错误。"},
+        {"heading": "边界", "body": "本助手只做基础信号关系与单位换算，不替代孔板设计、可压缩性修正或法定计量计算。"}
+      ],
+      "keywords": ["差压流量", "孔板", "开方", "平方根", "流量计", "差压变送器"],
+      "relatedIds": ["card.pressure-transmitter", "card.hydrostatic-level"],
+      "source": {"title": "Measurement of fluid flow by means of pressure differential devices - General principles and requirements", "edition": "ISO 5167-1:2022", "publisher": "ISO", "url": "https://www.iso.org/standard/79179.html", "reviewedAt": "2026-08-23"}
+    },
+    {
+      "id": "card.hydrostatic-level",
+      "category": "液位测量",
+      "title": "静压液位：密度与零点迁移",
+      "summary": "用 P=ρgh 理解开口/密闭容器、正负压侧静压和零点正负迁移。",
+      "sections": [
+        {"heading": "基础关系", "body": "静压由液柱高度、介质密度和重力加速度决定。单位换算前必须明确密度或比重条件。"},
+        {"heading": "差压液位", "body": "密闭容器还要考虑负压侧气相或湿腿静压。正负压侧附加静压决定零点迁移，量程跨度由有效测量高度与密度决定。"},
+        {"heading": "现场变化", "body": "温度、介质组成、湿腿冷凝和导压管堵塞都会改变等效密度或静压，不能仅凭电流判断液位本体。"}
+      ],
+      "keywords": ["液位", "静压", "P=ρgh", "密度", "湿腿", "零点迁移", "差压液位"],
+      "relatedIds": ["card.pressure-transmitter", "card.dp-flow"],
+      "source": {"title": "Rosemount 3051S Series Pressure Transmitter Reference Manual", "edition": "00809-0200-4802, April 2024", "publisher": "Emerson", "url": "https://www.emerson.com/is/content/emerson/en/measurement-instrumentation/technical/products/pressure/documents/doc-rosemount-3051s-00809-0200-4802.pdf", "reviewedAt": "2026-08-24"}
+    }
+  ],
+  "ruleTexts": [
+    {"id": "rule.verify-dcs", "actionType": "VERIFY_DCS_CONFIGURATION", "instruction": "核对 DCS 上下限、单位、输入类型和开方位置。", "safetyNote": "只读核对配置，不进行在线修改。", "source": {"title": "热控助手诊断规则集", "edition": "1", "publisher": "热控助手项目", "reviewedAt": "2026-08-23"}},
+    {"id": "rule.measure-rtd", "actionType": "MEASURE_SENSOR_RESISTANCE_DEENERGIZED", "instruction": "隔离测量回路后测量热电阻及各引线电阻。", "safetyNote": "确认回路断电且电子输入设备已隔离。", "source": {"title": "热控助手诊断规则集", "edition": "1", "publisher": "热控助手项目", "reviewedAt": "2026-08-23"}}
+  ],
+  "referenceTables": [
+    {"id": "table.signal-presets", "title": "常用标准信号", "columns": ["信号", "下限", "上限"], "rows": [["4–20 mA", "4 mA", "20 mA"], ["0–20 mA", "0 mA", "20 mA"], ["1–5 V", "1 V", "5 V"], ["0–10 V", "0 V", "10 V"]], "source": {"title": "热控助手计算契约", "edition": "1", "publisher": "热控助手项目", "reviewedAt": "2026-08-23"}}
+  ],
+  "checklists": [
+    {"id": "checklist.temperature-loop", "title": "温度回路安全排查清单", "steps": [
+      {"id": "identify-loop", "actionType": "READ_CONFIGURATION", "instruction": "记录回路类型、分度号、接线制式和各段量程。", "safetyNote": "只读核对图纸和组态，不在线改动。", "relatedCardId": "card.temperature-transmitter"},
+      {"id": "record-signal", "actionType": "MEASURE_AT_APPROVED_TEST_POINT", "instruction": "在批准的测试点同步记录现场信号和 DCS 示值。", "safetyNote": "遵守工作票与测试端子操作规程。", "relatedCardId": "card.temperature-transmitter"}
+    ], "source": {"title": "热控助手排查流程", "edition": "1", "publisher": "热控助手项目", "reviewedAt": "2026-08-23"}}
+  ]
+}

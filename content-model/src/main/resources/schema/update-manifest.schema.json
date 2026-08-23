@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thermal-assistant.local/schema/update-manifest-v1.json",
+  "title": "Thermal Assistant Update Manifest",
+  "type": "object",
+  "required": ["manifestVersion", "packageVersion", "schemaVersion", "minAppVersionCode", "createdAt", "payloadBytes", "payloadSha256", "signatureBase64"],
+  "properties": {
+    "manifestVersion": {"const": 1},
+    "packageVersion": {"type": "string", "minLength": 1},
+    "schemaVersion": {"type": "integer"},
+    "minAppVersionCode": {"type": "integer", "minimum": 1},
+    "createdAt": {"type": "string", "format": "date-time"},
+    "payloadBytes": {"type": "integer", "minimum": 1, "maximum": 5242880},
+    "payloadSha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+    "signatureBase64": {"type": "string", "minLength": 1}
+  },
+  "additionalProperties": false
+}

@@ -17,4 +17,9 @@ data class DiagnosticSessionEntity(
     val summary: String,
     val candidateCauses: String,
     val nextSteps: String,
+    val loopType: String = "TEMPERATURE_TRANSMITTER",
+    val symptom: String = "LOCAL_DCS_MISMATCH",
+    val evidenceSummary: String = "",
+    val contradictions: String = "",
+    val userConclusion: String = "",
 )
