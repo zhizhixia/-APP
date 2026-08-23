@@ -41,6 +41,8 @@
 
 验证记录位于 `docs/verification/`；资料来源位于 `docs/sources/offline-content-sources.md`；实现规格与计划位于 `docs/superpowers/`。
 
+完整开发过程、关键决策、纠偏记录和后续任务见 [`docs/DEVELOPMENT_PROCESS_AND_NEXT_STEPS.md`](docs/DEVELOPMENT_PROCESS_AND_NEXT_STEPS.md)。
+
 ## 已知限制
 
 - 正式资料更新 URL 与生产签名私钥尚未部署；界面会明确显示“服务尚未配置”。
