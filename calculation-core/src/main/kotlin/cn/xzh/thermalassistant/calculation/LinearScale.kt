@@ -8,6 +8,7 @@ sealed interface CalculationResult<out T> {
 enum class CalculationError {
     NON_FINITE_INPUT,
     DEGENERATE_INPUT_RANGE,
+    INVALID_POINT_COUNT,
 }
 
 object LinearScale {
