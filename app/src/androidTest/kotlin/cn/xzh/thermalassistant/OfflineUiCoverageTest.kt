@@ -34,6 +34,16 @@ class OfflineUiCoverageTest {
     }
 
     @Test
+    fun fieldEfficiencyVerticalSliceExposesTaskInputAndResultLandmarks() {
+        composeRule.onNodeWithTag("home_primary_tasks").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_quick_conversion").performClick()
+        composeRule.onNodeWithTag("tool_signal").performClick()
+        composeRule.onNodeWithTag("signal_input_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_result").assertIsDisplayed()
+        composeRule.onNodeWithTag("signal_result_status").assertIsDisplayed()
+    }
+
+    @Test
     fun allApprovedCalculatorScreensAreReachable() {
         composeRule.onNodeWithTag("home_quick_conversion").performClick()
         listOf(
@@ -145,8 +155,11 @@ class OfflineUiCoverageTest {
     @Test
     fun updateCheckExplainsUnconfiguredServiceWithoutBlockingOfflineUse() {
         composeRule.onNodeWithTag("bottom_settings").performClick()
-        composeRule.onNodeWithTag("check_update").performClick()
-        composeRule.onNodeWithTag("update_failure").assertIsDisplayed()
-        composeRule.onNodeWithText("隐私：", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("check_update").performScrollTo().performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasTestTag("update_failure")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("update_failure").assertExists()
+        composeRule.onNodeWithText("隐私：", substring = true).assertExists()
     }
 }

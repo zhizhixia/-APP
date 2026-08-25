@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -20,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
 import androidx.navigation.NavController
 import java.util.Locale
 
@@ -36,16 +42,20 @@ fun AppScaffold(
     Scaffold(
         topBar = {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().background(ThermalTheme.colors.navy).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showBack) OutlinedButton(onClick = navController::popBackStack, modifier = Modifier.testTag("app_back")) { Text("返回") }
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (showBack) OutlinedButton(
+                    onClick = navController::popBackStack,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("app_back"),
+                ) { Text("返回", color = Color.White) }
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
             }
         },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(containerColor = ThermalTheme.colors.navy) {
                     listOf(
                         Triple("首页", Routes.HOME, "bottom_home"),
                         Triple("知识", Routes.KNOWLEDGE, "bottom_knowledge"),
@@ -57,7 +67,14 @@ fun AppScaffold(
                             onClick = { navController.navigate(route) { launchSingleTop = true } },
                             icon = { Text(label.take(1), fontWeight = FontWeight.Bold) },
                             label = { Text(label) },
-                            modifier = Modifier.testTag(tag),
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color.White,
+                                selectedTextColor = Color.White,
+                                unselectedIconColor = Color.White.copy(alpha = 0.78f),
+                                unselectedTextColor = Color.White.copy(alpha = 0.78f),
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
                         )
                     }
                 }
@@ -74,13 +91,13 @@ fun NumberField(label: String, value: String, tag: String, onValueChange: (Strin
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().testTag(tag),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag),
     )
 }
 
 @Composable
 fun TextChoice(label: String, selected: Boolean, tag: String? = null, onClick: () -> Unit) {
-    val modifier = Modifier.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag))
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (tag == null) Modifier else Modifier.testTag(tag))
     if (selected) Button(onClick = onClick, modifier = modifier) { Text(label) }
     else OutlinedButton(onClick = onClick, modifier = modifier) { Text(label) }
 }
@@ -103,7 +120,7 @@ fun Double.format(digits: Int): String = String.format(Locale.ROOT, "%.${digits}
 @Composable
 fun FormColumn(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(20.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )

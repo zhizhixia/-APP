@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.BoxWithConstraints
+
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -167,41 +169,68 @@ private fun SignalCalculator(nav: NavController, model: MainViewModel) {
         engineeringMaximum = form.rangeMax.number(),
     )
     CalculatorColumn {
-        Text("公式：y = y₀ + (x-x₀)×(y₁-y₀)/(x₁-x₀)")
-        EnumCycleButton("信号预置", preset.label, "signal_preset") {
-            presetName = SignalPreset.entries[(preset.ordinal + 1) % SignalPreset.entries.size].name
-        }
-        if (preset == SignalPreset.CUSTOM) {
-            NumberField("信号下限", customMinimum, "quick_signal_min") { customMinimum = it }
-            NumberField("信号上限", customMaximum, "quick_signal_max") { customMaximum = it }
-            OutlinedButton(
-                onClick = { customUnit = if (customUnit == "mA") "V" else "mA" },
-                modifier = Modifier.fillMaxWidth().testTag("custom_signal_unit"),
-            ) { Text("信号单位：$customUnit（点击切换）") }
-        }
-        NumberField("工程量下限", form.rangeMin, "quick_range_min") { model.updateForm { s -> s.copy(rangeMin = it) } }
-        NumberField("工程量上限", form.rangeMax, "quick_range_max") { model.updateForm { s -> s.copy(rangeMax = it) } }
-        androidx.compose.material3.OutlinedTextField(
-            value = engineeringUnit,
-            onValueChange = { engineeringUnit = it },
-            label = { Text("工程单位") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        EnumCycleButton("输入类型", signalInputModeLabel(inputMode), "signal_input_mode") {
-            inputModeName = SignalInputMode.entries[(inputMode.ordinal + 1) % SignalInputMode.entries.size].name
-        }
-        NumberField(signalInputLabel(inputMode, signalUnit, engineeringUnit), input, "quick_measured_ma") { input = it }
-        Text(
-            linked?.let {
-                val rangeStatus = when {
-                    it.percentage < 0.0 -> "低于量程"
-                    it.percentage > 100.0 -> "高于量程"
-                    else -> "量程内"
+        FieldSection(
+            title = "输入与量程",
+            description = "先选预置和输入类型，再录入现场读数。",
+            modifier = Modifier.testTag("signal_input_panel"),
+        ) {
+            EnumCycleButton("信号预置", preset.label, "signal_preset") {
+                presetName = SignalPreset.entries[(preset.ordinal + 1) % SignalPreset.entries.size].name
+            }
+            if (preset == SignalPreset.CUSTOM) {
+                NumberField("信号下限", customMinimum, "quick_signal_min") { customMinimum = it }
+                NumberField("信号上限", customMaximum, "quick_signal_max") { customMaximum = it }
+                OutlinedButton(
+                    onClick = { customUnit = if (customUnit == "mA") "V" else "mA" },
+                    modifier = Modifier.fillMaxWidth().testTag("custom_signal_unit"),
+                ) { Text("信号单位：$customUnit（点击切换）") }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val twoColumns = maxWidth >= 360.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.2f
+                if (twoColumns) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NumberField("工程量下限", form.rangeMin, "quick_range_min") { model.updateForm { s -> s.copy(rangeMin = it) } }
+                        EnumCycleButton("输入类型", signalInputModeLabel(inputMode), "signal_input_mode") {
+                            inputModeName = SignalInputMode.entries[(inputMode.ordinal + 1) % SignalInputMode.entries.size].name
+                        }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NumberField("工程量上限", form.rangeMax, "quick_range_max") { model.updateForm { s -> s.copy(rangeMax = it) } }
+                        NumberField(signalInputLabel(inputMode, signalUnit, engineeringUnit), input, "quick_measured_ma") { input = it }
+                    }
+                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NumberField("工程量下限", form.rangeMin, "quick_range_min") { model.updateForm { s -> s.copy(rangeMin = it) } }
+                    NumberField("工程量上限", form.rangeMax, "quick_range_max") { model.updateForm { s -> s.copy(rangeMax = it) } }
+                    EnumCycleButton("输入类型", signalInputModeLabel(inputMode), "signal_input_mode") {
+                        inputModeName = SignalInputMode.entries[(inputMode.ordinal + 1) % SignalInputMode.entries.size].name
+                    }
+                    NumberField(signalInputLabel(inputMode, signalUnit, engineeringUnit), input, "quick_measured_ma") { input = it }
                 }
-                "信号：${it.signal.format(decimals)} $signalUnit\n百分比：${it.percentage.format(decimals)} %\n工程量：${it.engineering.format(decimals)} $engineeringUnit\n状态：$rangeStatus"
-            } ?: "请输入有效且不退化的量程",
-            modifier = Modifier.testTag("quick_result"),
-            style = MaterialTheme.typography.titleMedium,
+            }
+            androidx.compose.material3.OutlinedTextField(
+                value = engineeringUnit,
+                onValueChange = { engineeringUnit = it },
+                label = { Text("工程单位") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        val rangeStatus = when {
+            linked == null -> "输入有误"
+            linked.percentage < 0.0 -> "低于量程"
+            linked.percentage > 100.0 -> "高于量程"
+            else -> "量程内"
+        }
+        ResultConsole(
+            value = linked?.engineering?.format(decimals) ?: "—",
+            unit = engineeringUnit,
+            supporting = linked?.let { "信号 ${it.signal.format(decimals)} $signalUnit｜${it.percentage.format(decimals)} %｜有效范围 ${form.rangeMin}～${form.rangeMax} $engineeringUnit" }
+                ?: "请输入有效且不退化的量程；原始输入会保留。",
+            status = when {
+                linked == null -> FieldStatus.ERROR
+                linked.percentage !in 0.0..100.0 -> FieldStatus.WARNING
+                else -> FieldStatus.SUCCESS
+            },
+            statusText = rangeStatus,
         )
         OutlinedButton(onClick = model::saveCommonRange, modifier = Modifier.fillMaxWidth().testTag("save_common_range")) {
             Text("保存为常用量程")

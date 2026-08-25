@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,25 +80,28 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                     )
                 }
             }
-            item { Text("步骤 1/5：选择回路结构", fontWeight = FontWeight.Bold) }
+            item { StepHeader(1, 5, "选择回路结构", "先确认信号链路，后续输入会随回路类型调整。") }
             items(TemperatureLoopType.entries) { type ->
                 TextChoice(loopLabel(type), wizard.loopType == type, "loop_${type.name}") { model.setLoopType(type) }
             }
-            item { Text("步骤 2/5：选择主要异常", fontWeight = FontWeight.Bold) }
+            item { StepHeader(2, 5, "选择主要异常", "选择最接近现场表现的一项。") }
             items(TemperatureSymptom.entries) { symptom ->
                 TextChoice(symptomLabel(symptom), wizard.symptom == symptom, "symptom_${symptom.name}") {
                     model.setSymptom(symptom)
                 }
             }
-            item { Text("步骤 3/5：填写回路配置（不知道可保留未知）", fontWeight = FontWeight.Bold) }
-            item { DiagnosticConfigurationEditor(wizard.configuration, wizard.loopType, form, model) }
+            item { StepHeader(3, 5, "填写回路配置", "不知道的配置可保留未知，不影响继续排查。") }
             item {
-                androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("关联换算器（往返不丢草稿）")
+                FieldSection("设备与量程输入", "仅填写现场已确认的信息。") {
+                    DiagnosticConfigurationEditor(wizard.configuration, wizard.loopType, form, model)
+                }
+            }
+            item {
+                FieldSection("关联换算器", "打开换算器往返不会丢失当前草稿。") {
                     diagnosticCalculatorIds(wizard).forEach { toolId ->
                         OutlinedButton(
                             onClick = { nav.navigate(Routes.tool(toolId)) },
-                            modifier = Modifier.fillMaxWidth().testTag("open_${toolId}_calculator"),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_${toolId}_calculator"),
                         ) { Text("打开${tools.firstOrNull { it.id == toolId }?.title ?: "换算器"}") }
                     }
                 }
@@ -105,15 +109,16 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
             if (wizard.loopType == TemperatureLoopType.TEMPERATURE_TRANSMITTER ||
                 wizard.loopType == TemperatureLoopType.LOCAL_VS_DCS
             ) {
-                item { SectionTitle("快速链路一致性输入") }
                 item {
-                    NumberField(
-                        "实测输出信号（${instrumentSignalUnit(wizard.configuration)}）",
-                        form.measuredMilliamp,
-                        "measured_ma",
-                    ) { model.updateForm { s -> s.copy(measuredMilliamp = it) } }
+                    FieldSection("快速链路一致性输入", "对比变送器输出与 DCS 示值。") {
+                        NumberField(
+                            "实测输出信号（${instrumentSignalUnit(wizard.configuration)}）",
+                            form.measuredMilliamp,
+                            "measured_ma",
+                        ) { model.updateForm { s -> s.copy(measuredMilliamp = it) } }
+                        NumberField("DCS 示值", form.dcsValue, "dcs_value") { model.updateForm { s -> s.copy(dcsValue = it) } }
+                    }
                 }
-                item { NumberField("DCS 示值", form.dcsValue, "dcs_value") { model.updateForm { s -> s.copy(dcsValue = it) } } }
             }
             if (wizard.loopType == TemperatureLoopType.TEMPERATURE_TRANSMITTER || wizard.loopType == TemperatureLoopType.LOCAL_VS_DCS) {
                 item {
@@ -127,9 +132,9 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                     }
                 }
             }
-            item { Text("步骤 4/5：添加带位置的实测值（可添加多次）", fontWeight = FontWeight.Bold) }
+            item { StepHeader(4, 5, "添加带位置的实测值", "每次测量都记录位置，可连续添加多次。") }
             item {
-                MeasurementEditor(
+                FieldSection("本次实测输入") { MeasurementEditor(
                     kind = MeasurementKind.valueOf(measurementKindName),
                     location = MeasurementLocation.valueOf(measurementLocationName),
                     value = measurementValue,
@@ -169,7 +174,7 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                             measurementNote = ""
                         }
                     },
-                )
+                ) }
             }
             items(wizard.measurements, key = { it.id }) { measurement ->
                 Card(modifier = Modifier.fillMaxWidth().testTag("measurement_row")) {
@@ -188,28 +193,30 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                         )
                         if (measurement.note.isNotBlank()) Text("备注：${measurement.note}")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!measurement.selected) OutlinedButton(onClick = { model.selectMeasurement(measurement.id) }) { Text("设为当前") }
-                            OutlinedButton(onClick = { model.deleteMeasurement(measurement.id) }) { Text("删除") }
+                            if (!measurement.selected) OutlinedButton(onClick = { model.selectMeasurement(measurement.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("设为当前") }
+                            OutlinedButton(onClick = { model.deleteMeasurement(measurement.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("删除") }
                         }
                     }
                 }
             }
-            item { Text("步骤 5/5：录入已知证据（未知可继续）", fontWeight = FontWeight.Bold) }
+            item { StepHeader(5, 5, "录入已知证据", "未知项可保留未知并继续生成建议。") }
             items(evidenceKeys) { key ->
                 val status = wizard.evidence[key] ?: EvidenceStatus.UNKNOWN
                 OutlinedButton(
                     onClick = { model.setEvidence(key, status.next()) },
-                    modifier = Modifier.fillMaxWidth().testTag("evidence_${key.name}"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("evidence_${key.name}"),
                 ) { Text("${evidenceLabel(key)}：${statusLabel(status)}（点击切换）") }
             }
             form.error?.let { error ->
                 item { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("form_error")) }
             }
             item {
-                Button(
-                    onClick = { if (model.analyze()) nav.navigate(Routes.RESULT) },
-                    modifier = Modifier.fillMaxWidth().testTag("analyze"),
-                ) { Text("生成分层排查建议") }
+                FieldSection("生成结果", "将当前配置、实测值和证据汇总为分层建议。") {
+                    Button(
+                        onClick = { if (model.analyze()) nav.navigate(Routes.RESULT) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("analyze"),
+                    ) { Text("生成分层排查建议") }
+                }
             }
         }
     }
@@ -389,13 +396,13 @@ private fun MeasurementEditor(
             Text("单位：$unit（按实测类型固定，其他单位请先在换算器转换）")
         }
         OutlinedTextField(value = note, onValueChange = onNoteChange, label = { Text("测量备注（可选）") }, modifier = Modifier.fillMaxWidth())
-        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().testTag("add_measurement")) { Text("添加这次实测") }
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("add_measurement")) { Text("添加这次实测") }
     }
 }
 
 @Composable
 private fun CycleButton(label: String, value: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text("$label：$value（点击切换）") }
+    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("$label：$value（点击切换）") }
 }
 
 @Composable
@@ -432,28 +439,31 @@ fun ResultScreen(nav: NavController, model: MainViewModel) {
                 Button(
                     onClick = { model.saveCurrentOutcome { nav.navigate(Routes.HISTORY) } },
                     enabled = saveStatus != SaveStatus.SAVING,
-                    modifier = Modifier.fillMaxWidth().testTag("save_result"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save_result"),
                 ) { Text(if (saveStatus == SaveStatus.SAVING) "保存中…" else "保存记录") }
             }
-            item { SectionTitle("计算事实与规则结论") }
-            item { Text(current.conclusion) }
+            item {
+                FieldSection("计算事实与规则结论", "基于当前结构化输入形成，不替代现场安全规程。") {
+                    Text(current.conclusion, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
             if (current.facts.isNotEmpty()) {
                 items(current.facts) { Text("• ${it.description}", modifier = Modifier.testTag("diagnostic_fact")) }
             } else {
                 item { Text("尚无可计算的结构化实测值；可返回补充测量。") }
             }
             if (current.missingInformation.isNotEmpty()) {
-                item { SectionTitle("缺少信息（不阻止继续）") }
+                item { StepHeader(1, 3, "缺少信息", "这些信息不阻止继续，但补充后可提高判断质量。") }
                 items(current.missingInformation) { Text("• $it") }
             }
             if (current.contradictions.isNotEmpty()) {
-                item { SectionTitle("矛盾点") }
+                item { StatusBadge(FieldStatus.WARNING, "发现输入或证据矛盾") }
                 items(current.contradictions) { Text("• ${it.explanation}") }
             }
-            item { SectionTitle("候选原因（不表示概率）") }
+            item { StepHeader(2, 3, "候选原因", "按证据支持程度分层，不表示发生概率。") }
             if (current.candidateCauses.isEmpty()) item { Text("当前证据不足，尚不能形成原因结论。") }
             items(current.candidateCauses) { Text("• [${assessmentLabel(it.assessment)}] ${it.title}") }
-            item { SectionTitle("下一步低风险检查") }
+            item { StepHeader(3, 3, "下一步低风险检查", "按顺序执行，并遵守每项安全提示。") }
             if (current.nextChecks.isEmpty()) item { Text("当前分支已结束；如现象仍在，请复核证据时刻与测量位置。") }
             items(current.nextChecks) {
                 Text("• ${it.instruction}\n  安全提示：${it.safetyNote}")
@@ -461,7 +471,7 @@ fun ResultScreen(nav: NavController, model: MainViewModel) {
             item {
                 OutlinedButton(
                     onClick = nav::popBackStack,
-                    modifier = Modifier.fillMaxWidth().testTag("continue_diagnostic"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("continue_diagnostic"),
                 ) { Text("返回补充检查结果并重新分析") }
             }
             item {
@@ -484,7 +494,7 @@ fun ResultScreen(nav: NavController, model: MainViewModel) {
                             steps = current.nextChecks.map { it.instruction },
                         )
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("copy_summary"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("copy_summary"),
                 ) { Text("复制排查摘要") }
             }
             if (saveStatus == SaveStatus.FAILED) item { Text("保存失败，请重试", color = MaterialTheme.colorScheme.error) }
