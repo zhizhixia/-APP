@@ -3,12 +3,14 @@ package cn.xzh.thermalassistant
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -70,7 +72,7 @@ fun KnowledgeScreen(nav: NavController, model: MainViewModel) {
                 )
             }
             if (allCards.isNotEmpty()) {
-                item { Text("已载入 ${allCards.size} 张离线知识卡", modifier = Modifier.testTag("knowledge_loaded")) }
+                item { StatusBadge(FieldStatus.SUCCESS, "已载入 ${allCards.size} 张离线知识卡", Modifier.testTag("knowledge_loaded")) }
             }
             if (shown.isEmpty()) {
                 item { Text(if (query.isBlank()) "正在导入内置资料…" else "未找到相关资料；可从以下离线分类浏览") }
@@ -94,10 +96,10 @@ fun KnowledgeScreen(nav: NavController, model: MainViewModel) {
                 }
             }
             items(shown, key = KnowledgeCardEntity::uid) { card ->
-                Card(onClick = { nav.navigate(Routes.knowledge(card.cardId)) }, modifier = Modifier.fillMaxWidth().testTag("knowledge_${card.cardId}")) {
+                Card(onClick = { nav.navigate(Routes.knowledge(card.cardId)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("knowledge_${card.cardId}")) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(card.category, color = MaterialTheme.colorScheme.primary)
-                        Text(card.title, fontWeight = FontWeight.Bold)
+                        Text(card.category, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text(card.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(card.summary)
                         Text("来源：${card.sourceTitle}｜${card.sourceEdition}｜审核 ${card.reviewedAt}", style = MaterialTheme.typography.bodySmall)
                     }
@@ -133,7 +135,11 @@ fun KnowledgeDetailScreen(nav: NavController, model: MainViewModel, cardId: Stri
 fun HistoryScreen(nav: NavController, model: MainViewModel) {
     val history by model.history.collectAsState()
     AppScaffold("排查记录", nav, showBottomBar = true) { padding ->
-        if (history.isEmpty()) Text("还没有保存的排查记录", modifier = Modifier.padding(padding).padding(20.dp).testTag("empty_history"))
+        if (history.isEmpty()) FieldSection(
+            "暂无排查记录",
+            "完成排查后可在结果页保存，记录仅保存在本机。",
+            Modifier.padding(padding).padding(20.dp).testTag("empty_history"),
+        ) {}
         else LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).testTag("history_list"),
             contentPadding = PaddingValues(20.dp),
@@ -141,9 +147,9 @@ fun HistoryScreen(nav: NavController, model: MainViewModel) {
         ) {
             items(history, key = DiagnosticSessionEntity::id) { session ->
                 val tag = if (session.id == history.first().id) "history_first" else "history_${session.id}"
-                Card(onClick = { nav.navigate(Routes.historyDetail(session.id)) }, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+                Card(onClick = { nav.navigate(Routes.historyDetail(session.id)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(session.summary, fontWeight = FontWeight.Bold)
+                        Text(session.summary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("${loopName(session.loopType)}｜${symptomName(session.symptom)}")
                         Text(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA).format(Date(session.createdAtEpochMillis)))
                     }
@@ -243,74 +249,130 @@ fun HistoryDetailScreen(nav: NavController, model: MainViewModel, sessionId: Lon
             item {
                 OutlinedButton(
                     onClick = { copyHistoryRecord(context, session, measurements.map { "${measurementLocationName(it.location)} ${it.locationDetail} ${it.displayName} ${it.value ?: it.contactState.orEmpty()} ${it.unit}" }) },
-                    modifier = Modifier.fillMaxWidth().testTag("copy_record"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("copy_record"),
                 ) { Text("复制记录摘要") }
             }
-            item { OutlinedButton(onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth().testTag("delete_record")) { Text("删除这条本地记录") } }
+            item { OutlinedButton(onClick = { showDelete = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("delete_record")) { Text("删除这条本地记录") } }
         }
     }
 }
 
 @Composable
 fun SettingsScreen(nav: NavController, model: MainViewModel) {
+    val context = LocalContext.current
+    val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+    val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
     val settings by model.settings.collectAsState()
     val contentState by model.contentState.collectAsState()
     val updateStatus by model.updateStatus.collectAsState()
     var updateMessage by rememberSaveable { mutableStateOf("") }
+    var selectionDialog by rememberSaveable { mutableStateOf<String?>(null) }
+    val statusText = when (val status = updateStatus) {
+        ContentUpdateStatus.Idle -> "尚未检查"
+        ContentUpdateStatus.Checking -> "正在检查并验证资料包…"
+        is ContentUpdateStatus.Success -> "已更新到 ${status.version}"
+        is ContentUpdateStatus.Failure -> status.message
+    }
+    val statusTag = if (updateStatus is ContentUpdateStatus.Failure) "update_failure" else "update_status"
     AppScaffold("设置", nav, showBottomBar = true) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { SectionTitle("显示") }
             item {
-                OutlinedButton(
-                    onClick = { model.updateSettings { it.copy(theme = ThemePreference.entries[(it.theme.ordinal + 1) % ThemePreference.entries.size]) } },
-                    modifier = Modifier.fillMaxWidth().testTag("setting_theme"),
-                ) { Text("主题：${themeLabel(settings.theme)}（点击切换）") }
-            }
-            item { SettingSwitch("大字号现场模式", settings.largeText, "setting_large_text") { model.updateSettings { s -> s.copy(largeText = it) } } }
-            item { SettingSwitch("高对比度", settings.highContrast, "setting_high_contrast") { model.updateSettings { s -> s.copy(highContrast = it) } } }
-            item {
-                OutlinedButton(
-                    onClick = { model.updateSettings { it.copy(decimals = if (it.decimals == 6) 0 else it.decimals + 1) } },
-                    modifier = Modifier.fillMaxWidth().testTag("setting_decimals"),
-                ) { Text("显示小数位：${settings.decimals}（点击调整）") }
-            }
-            item { SectionTitle("离线资料") }
-            item { Text("当前版本：${contentState?.activeVersion ?: "正在载入…"}\n上一版本：${contentState?.previousVersion ?: "无"}\n内置版本：${contentState?.builtinVersion ?: "builtin-1"}") }
-            item {
-                Button(
-                    onClick = model::checkForContentUpdate,
-                    modifier = Modifier.fillMaxWidth().testTag("check_update"),
-                ) { Text("主动检查资料更新") }
-            }
-            item {
-                val statusText = when (val status = updateStatus) {
-                    ContentUpdateStatus.Idle -> "尚未检查"
-                    ContentUpdateStatus.Checking -> "正在检查并验证资料包…"
-                    is ContentUpdateStatus.Success -> "已更新到 ${status.version}"
-                    is ContentUpdateStatus.Failure -> status.message
+                FieldSection("隐私：离线与连接边界") {
+                    Text("无账号、无广告、无遥测。网络仅在您点击检查更新时使用；应用不连接或控制 DCS/PLC。")
                 }
-                val statusTag = if (updateStatus is ContentUpdateStatus.Failure) "update_failure" else "update_status"
-                Text(statusText, modifier = Modifier.testTag(statusTag))
             }
             item {
-                OutlinedButton(
-                    onClick = { model.rollbackContent { updateMessage = if (it) "已切换到上一资料版本" else "没有可回退的资料版本" } },
-                    modifier = Modifier.fillMaxWidth().testTag("rollback_content"),
-                ) { Text("手动回退资料版本") }
+                FieldSection("显示", "适配现场光线与读数习惯。") {
+                    OutlinedButton(
+                        onClick = { selectionDialog = "theme" },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("setting_theme"),
+                    ) { Text("主题：${themeLabel(settings.theme)}") }
+                    SettingSwitch("大字号现场模式", settings.largeText, "setting_large_text") { model.updateSettings { s -> s.copy(largeText = it) } }
+                    SettingSwitch("高对比度", settings.highContrast, "setting_high_contrast") { model.updateSettings { s -> s.copy(highContrast = it) } }
+                    OutlinedButton(
+                        onClick = { selectionDialog = "decimals" },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("setting_decimals"),
+                    ) { Text("显示小数位：${settings.decimals}") }
+                }
             }
-            if (updateMessage.isNotBlank()) item { Text(updateMessage, modifier = Modifier.testTag("update_message")) }
-            item { Text("隐私：无账号、无广告、无遥测。网络仅在您点击检查更新时使用；应用不连接或控制 DCS/PLC。") }
+            item {
+                Text(
+                    "版本 ${packageInfo.versionName} · 构建 $versionCode",
+                    modifier = Modifier.testTag("app_version"),
+                )
+            }
+            item {
+                FieldSection("离线资料", "资料包更新仅在主动点击时联网。") {
+                    Text("当前版本：${contentState?.activeVersion ?: "正在载入…"}\n上一版本：${contentState?.previousVersion ?: "无"}\n内置版本：${contentState?.builtinVersion ?: "builtin-1"}")
+                    Button(
+                        onClick = model::checkForContentUpdate,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("check_update"),
+                    ) { Text("主动检查资料更新") }
+                    OutlinedButton(
+                        onClick = { model.rollbackContent { updateMessage = if (it) "已切换到上一资料版本" else "没有可回退的资料版本" } },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("rollback_content"),
+                    ) { Text("手动回退资料版本") }
+                    if (updateMessage.isNotBlank()) Text(updateMessage, modifier = Modifier.testTag("update_message"))
+                }
+            }
+            item {
+                StatusBadge(
+                    if (updateStatus is ContentUpdateStatus.Failure) FieldStatus.ERROR else FieldStatus.INFO,
+                    statusText,
+                    Modifier.testTag(statusTag),
+                )
+            }
+
         }
+    }
+    when (selectionDialog) {
+        "theme" -> SettingsChoiceDialog(
+            title = "选择主题",
+            choices = ThemePreference.entries.map { preference ->
+                FieldChoice(preference, themeLabel(preference), preference.name)
+            },
+            selected = settings.theme,
+            onSelect = { preference ->
+                model.updateSettings { it.copy(theme = preference) }
+                selectionDialog = null
+            },
+            onDismiss = { selectionDialog = null },
+            choiceTagPrefix = "setting_choice_theme_",
+        )
+        "decimals" -> SettingsChoiceDialog(
+            title = "选择显示小数位",
+            choices = (0..6).map { digits -> FieldChoice(digits, "$digits 位", digits.toString()) },
+            selected = settings.decimals,
+            onSelect = { digits ->
+                model.updateSettings { it.copy(decimals = digits) }
+                selectionDialog = null
+            },
+            onDismiss = { selectionDialog = null },
+            choiceTagPrefix = "setting_choice_decimals_",
+        )
+        else -> Unit
     }
 }
 
 @Composable
+private fun <T> SettingsChoiceDialog(
+    title: String,
+    choices: List<FieldChoice<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    choiceTagPrefix: String = "choice_",
+) {
+    FieldChoiceDialog(title, choices, selected, onSelect, onDismiss, choiceTagPrefix = choiceTagPrefix)
+}
+
+@Composable
 private fun SettingSwitch(label: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label)
         Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
     }

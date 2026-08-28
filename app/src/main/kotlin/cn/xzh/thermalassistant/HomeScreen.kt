@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -19,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.BoxWithConstraints
+
 import androidx.navigation.NavController
 
 @Composable
@@ -30,7 +33,7 @@ fun HomeScreen(nav: NavController, model: MainViewModel) {
     AppScaffold("热控助手", nav, showBack = false, showBottomBar = true) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
+            contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -40,18 +43,25 @@ fun HomeScreen(nav: NavController, model: MainViewModel) {
                 )
             }
             item {
-                HomeEntryCard(
-                    "测点排查",
-                    "四类温度回路、八类异常，按证据逐步排查",
-                    "home_diagnostic",
-                ) { nav.navigate(Routes.DIAGNOSTIC) }
-            }
-            item {
-                HomeEntryCard(
-                    "快速换算",
-                    "温度、信号、压力、流量、差压流量与静压液位",
-                    "home_quick_conversion",
-                ) { nav.navigate(Routes.CONVERSIONS) }
+                BoxWithConstraints(Modifier.fillMaxWidth().testTag("home_primary_tasks")) {
+                    val wide = maxWidth >= 600.dp
+                    if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TaskEntryCard("查", "测点排查", "按证据逐步定位温度回路异常", "home_diagnostic", Modifier.weight(1f)) {
+                            nav.navigate(Routes.DIAGNOSTIC)
+                        }
+                        TaskEntryCard("算", "信号换算", "快速换算信号、工程量和现场单位", "home_quick_conversion", Modifier.weight(1f)) {
+                            nav.navigate(Routes.CONVERSIONS)
+                        }
+                    }
+                    else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TaskEntryCard("查", "测点排查", "按证据逐步定位温度回路异常", "home_diagnostic", Modifier.fillMaxWidth()) {
+                            nav.navigate(Routes.DIAGNOSTIC)
+                        }
+                        TaskEntryCard("算", "信号换算", "快速换算信号、工程量和现场单位", "home_quick_conversion", Modifier.fillMaxWidth()) {
+                            nav.navigate(Routes.CONVERSIONS)
+                        }
+                    }
+                }
             }
             if (history.isNotEmpty()) {
                 item { SectionTitle("最近排查") }
@@ -99,6 +109,30 @@ private fun HomeEntryCard(title: String, description: String, tag: String, onCli
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(description)
+        }
+    }
+}
+
+@Composable
+private fun TaskEntryCard(
+    symbol: String,
+    title: String,
+    description: String,
+    tag: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.testTag(tag),
+        colors = CardDefaults.cardColors(containerColor = ThermalTheme.colors.raised),
+        border = androidx.compose.foundation.BorderStroke(1.dp, ThermalTheme.colors.border),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(symbol, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(description, color = ThermalTheme.colors.textSecondary)
+            Text("进入任务 →", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
     }
 }

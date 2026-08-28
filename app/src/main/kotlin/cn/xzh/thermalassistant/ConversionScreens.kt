@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.BoxWithConstraints
+
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -153,11 +155,24 @@ private fun SignalCalculator(nav: NavController, model: MainViewModel) {
     var customMaximum by rememberSaveable { mutableStateOf("10") }
     var customUnit by rememberSaveable { mutableStateOf("V") }
     var engineeringUnit by rememberSaveable { mutableStateOf("℃") }
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val preset = SignalPreset.valueOf(presetName)
     val inputMode = SignalInputMode.valueOf(inputModeName)
     val signalMinimum = if (preset == SignalPreset.CUSTOM) customMinimum.number() else preset.minimum
     val signalMaximum = if (preset == SignalPreset.CUSTOM) customMaximum.number() else preset.maximum
     val signalUnit = if (preset == SignalPreset.CUSTOM) customUnit.ifBlank { "信号" } else preset.unit
+    val rawInputUnit = when (inputMode) {
+        SignalInputMode.SIGNAL -> signalUnit
+        SignalInputMode.PERCENTAGE -> "%"
+        SignalInputMode.ENGINEERING -> engineeringUnit
+    }
+    val signalRangeSummary = if (signalMinimum != null && signalMaximum != null) {
+        "$signalMinimum～$signalMaximum $signalUnit"
+    } else {
+        "$customMinimum～$customMaximum $signalUnit（无效）"
+    }
+    val signalConditions = "原始输入 $input $rawInputUnit；预置 ${preset.label}；输入类型 ${signalInputModeLabel(inputMode)}；" +
+        "信号范围 $signalRangeSummary；工程量程 ${form.rangeMin}～${form.rangeMax} $engineeringUnit"
     val linked = linkedSignalResult(
         input = input.number(),
         inputMode = inputMode,
@@ -167,41 +182,64 @@ private fun SignalCalculator(nav: NavController, model: MainViewModel) {
         engineeringMaximum = form.rangeMax.number(),
     )
     CalculatorColumn {
-        Text("公式：y = y₀ + (x-x₀)×(y₁-y₀)/(x₁-x₀)")
-        EnumCycleButton("信号预置", preset.label, "signal_preset") {
-            presetName = SignalPreset.entries[(preset.ordinal + 1) % SignalPreset.entries.size].name
-        }
-        if (preset == SignalPreset.CUSTOM) {
-            NumberField("信号下限", customMinimum, "quick_signal_min") { customMinimum = it }
-            NumberField("信号上限", customMaximum, "quick_signal_max") { customMaximum = it }
-            OutlinedButton(
-                onClick = { customUnit = if (customUnit == "mA") "V" else "mA" },
-                modifier = Modifier.fillMaxWidth().testTag("custom_signal_unit"),
-            ) { Text("信号单位：$customUnit（点击切换）") }
-        }
-        NumberField("工程量下限", form.rangeMin, "quick_range_min") { model.updateForm { s -> s.copy(rangeMin = it) } }
-        NumberField("工程量上限", form.rangeMax, "quick_range_max") { model.updateForm { s -> s.copy(rangeMax = it) } }
-        androidx.compose.material3.OutlinedTextField(
-            value = engineeringUnit,
-            onValueChange = { engineeringUnit = it },
-            label = { Text("工程单位") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        EnumCycleButton("输入类型", signalInputModeLabel(inputMode), "signal_input_mode") {
-            inputModeName = SignalInputMode.entries[(inputMode.ordinal + 1) % SignalInputMode.entries.size].name
-        }
-        NumberField(signalInputLabel(inputMode, signalUnit, engineeringUnit), input, "quick_measured_ma") { input = it }
-        Text(
-            linked?.let {
-                val rangeStatus = when {
-                    it.percentage < 0.0 -> "低于量程"
-                    it.percentage > 100.0 -> "高于量程"
-                    else -> "量程内"
+        FieldSection(
+            title = "输入与量程",
+            description = "先选预置和输入类型，再录入现场读数。",
+            modifier = Modifier.testTag("signal_input_panel"),
+        ) {
+            FieldChoiceButton("信号预置", preset.label, "signal_preset") { choiceDialog = "preset" }
+            if (preset == SignalPreset.CUSTOM) {
+                NumberField("信号下限", customMinimum, "quick_signal_min") { customMinimum = it }
+                NumberField("信号上限", customMaximum, "quick_signal_max") { customMaximum = it }
+                FieldChoiceButton("信号单位", customUnit, "custom_signal_unit") { choiceDialog = "custom_unit" }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val twoColumns = maxWidth >= 360.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.2f
+                if (twoColumns) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NumberField("工程量下限", form.rangeMin, "quick_range_min") { model.updateForm { s -> s.copy(rangeMin = it) } }
+                        FieldChoiceButton("输入类型", signalInputModeLabel(inputMode), "signal_input_mode") { choiceDialog = "input_mode" }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NumberField("工程量上限", form.rangeMax, "quick_range_max") { model.updateForm { s -> s.copy(rangeMax = it) } }
+                        NumberField(signalInputLabel(inputMode, signalUnit, engineeringUnit), input, "quick_measured_ma") { input = it }
+                    }
+                } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NumberField("工程量下限", form.rangeMin, "quick_range_min") { model.updateForm { s -> s.copy(rangeMin = it) } }
+                    NumberField("工程量上限", form.rangeMax, "quick_range_max") { model.updateForm { s -> s.copy(rangeMax = it) } }
+                    FieldChoiceButton("输入类型", signalInputModeLabel(inputMode), "signal_input_mode") { choiceDialog = "input_mode" }
+                    NumberField(signalInputLabel(inputMode, signalUnit, engineeringUnit), input, "quick_measured_ma") { input = it }
                 }
-                "信号：${it.signal.format(decimals)} $signalUnit\n百分比：${it.percentage.format(decimals)} %\n工程量：${it.engineering.format(decimals)} $engineeringUnit\n状态：$rangeStatus"
-            } ?: "请输入有效且不退化的量程",
-            modifier = Modifier.testTag("quick_result"),
-            style = MaterialTheme.typography.titleMedium,
+            }
+            androidx.compose.material3.OutlinedTextField(
+                value = engineeringUnit,
+                onValueChange = { engineeringUnit = it },
+                label = { Text("工程单位") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        val rangeStatus = when {
+            linked == null -> "输入有误"
+            linked.percentage < 0.0 -> "低于量程"
+            linked.percentage > 100.0 -> "高于量程"
+            else -> "量程内"
+        }
+        ResultConsole(
+            value = linked?.engineering?.format(decimals) ?: "—",
+            unit = engineeringUnit,
+            supporting = linked?.let {
+                "$signalConditions；换算信号 ${it.signal.format(decimals)} $signalUnit｜${it.percentage.format(decimals)} %"
+            } ?: "$signalConditions；请输入有效且不退化的量程。",
+            status = when {
+                linked == null -> FieldStatus.ERROR
+                linked.percentage !in 0.0..100.0 -> FieldStatus.WARNING
+                else -> FieldStatus.SUCCESS
+            },
+            statusText = rangeStatus,
+            copyText = linked?.let {
+                "$signalConditions；换算信号 ${it.signal.format(decimals)} $signalUnit；百分比 ${it.percentage.format(decimals)} %；" +
+                    "工程量 ${it.engineering.format(decimals)} $engineeringUnit；状态 $rangeStatus"
+            } ?: "$signalConditions；状态 $rangeStatus",
         )
         OutlinedButton(onClick = model::saveCommonRange, modifier = Modifier.fillMaxWidth().testTag("save_common_range")) {
             Text("保存为常用量程")
@@ -232,6 +270,31 @@ private fun SignalCalculator(nav: NavController, model: MainViewModel) {
             },
             modifier = Modifier.fillMaxWidth().testTag("copy_to_diagnostic"),
         ) { Text("结构化带入排查") }
+    }
+
+    when (choiceDialog) {
+        "preset" -> FieldChoiceDialog(
+            title = "选择信号预置",
+            choices = SignalPreset.entries.map { FieldChoice(it, it.label, "signal_preset_${it.name}") },
+            selected = preset,
+            onSelect = { selected -> presetName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "input_mode" -> FieldChoiceDialog(
+            title = "选择输入类型",
+            choices = SignalInputMode.entries.map { FieldChoice(it, signalInputModeLabel(it), "signal_input_mode_${it.name}") },
+            selected = inputMode,
+            onSelect = { selected -> inputModeName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "custom_unit" -> FieldChoiceDialog(
+            title = "选择信号单位",
+            choices = listOf("mA", "V").map { FieldChoice(it, it, "custom_signal_unit_$it") },
+            selected = customUnit,
+            onSelect = { selected -> customUnit = selected; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        else -> Unit
     }
 }
 
@@ -286,6 +349,7 @@ private fun CalibrationCalculator() {
 
 @Composable
 private fun RtdCalculator(nav: NavController, model: MainViewModel) {
+    val decimals = LocalDisplayDecimals.current
     var typeName by rememberSaveable { mutableStateOf(ResistanceThermometerType.PT100.name) }
     var input by rememberSaveable { mutableStateOf("100") }
     var resistanceToTemperature by rememberSaveable { mutableStateOf(true) }
@@ -293,49 +357,59 @@ private fun RtdCalculator(nav: NavController, model: MainViewModel) {
     var actualTemperature by rememberSaveable { mutableStateOf("0") }
     var firstLead by rememberSaveable { mutableStateOf("0.5") }
     var secondLead by rememberSaveable { mutableStateOf("0.5") }
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val type = ResistanceThermometerType.valueOf(typeName)
+    val leadMode = RtdLeadMode.valueOf(leadModeName)
     val result = input.number()?.let {
         if (resistanceToTemperature) ResistanceThermometer.temperatureFromResistance(type, it)
         else ResistanceThermometer.resistanceFromTemperature(type, it)
     }
     val success = (result as? ConversionResult.Success)?.value
+    val leadResult: ConversionResult<Double>? = when (leadMode) {
+        RtdLeadMode.NONE, RtdLeadMode.FOUR_WIRE -> null
+        RtdLeadMode.TWO_WIRE -> actualTemperature.number()?.let { temperature ->
+            firstLead.number()?.let { lead -> ResistanceThermometer.twoWireIndicatedTemperature(type, temperature, lead) }
+        }
+        RtdLeadMode.THREE_WIRE -> firstLead.number()?.let { first ->
+            secondLead.number()?.let { second -> ResistanceThermometer.threeWireLeadImbalance(first, second) }
+        }
+    }
+    val leadSummary = when (leadMode) {
+        RtdLeadMode.NONE -> "引线辅助未启用"
+        RtdLeadMode.TWO_WIRE -> (leadResult as? ConversionResult.Success<Double>)?.value?.let {
+            "二线制指示约 ${it.format(3)} ℃；实际温度 ${actualTemperature} ℃；单根引线 ${firstLead} Ω"
+        } ?: conversionError(leadResult)
+        RtdLeadMode.THREE_WIRE -> (leadResult as? ConversionResult.Success<Double>)?.value?.let {
+            "两根引线不平衡量 ${it.format(4)} Ω；引线 1 ${firstLead} Ω；引线 2 ${secondLead} Ω"
+        } ?: conversionError(leadResult)
+        RtdLeadMode.FOUR_WIRE -> "四线制检查：分别核对激励回路和测量回路，正常换算不扣除引线电阻"
+    }
     CalculatorColumn {
-        EnumCycleButton("分度号", type.name) { typeName = ResistanceThermometerType.entries[(type.ordinal + 1) % ResistanceThermometerType.entries.size].name }
+        FieldChoiceButton("分度号", type.name, "rtd_type") { choiceDialog = "type" }
         OutlinedButton(onClick = { resistanceToTemperature = !resistanceToTemperature }, modifier = Modifier.fillMaxWidth()) {
             Text(if (resistanceToTemperature) "方向：Ω → ℃（点击互换）" else "方向：℃ → Ω（点击互换）")
         }
         NumberField(if (resistanceToTemperature) "电阻（Ω）" else "温度（℃）", input, "rtd_input") { input = it }
-        ConversionResultText(result, if (resistanceToTemperature) "℃" else "Ω")
-        val leadMode = RtdLeadMode.valueOf(leadModeName)
-        EnumCycleButton("引线辅助", rtdLeadModeLabel(leadMode)) {
-            leadModeName = RtdLeadMode.entries[(leadMode.ordinal + 1) % RtdLeadMode.entries.size].name
-        }
+        ConversionResultConsole(
+            result = result,
+            unit = if (resistanceToTemperature) "℃" else "Ω",
+            inputSummary = "$input ${if (resistanceToTemperature) "Ω" else "℃"}；分度号 ${type.name}",
+            conditionSummary = "方向 ${if (resistanceToTemperature) "Ω → ℃" else "℃ → Ω"}；$leadSummary",
+            formatValue = { it.format(decimals) },
+            emptyMessage = "请输入有效的 RTD 输入",
+        )
+        FieldChoiceButton("引线辅助", rtdLeadModeLabel(leadMode), "rtd_lead_mode") { choiceDialog = "lead_mode" }
         when (leadMode) {
             RtdLeadMode.NONE -> Unit
             RtdLeadMode.TWO_WIRE -> {
                 NumberField("实际温度（℃）", actualTemperature, "rtd_actual_temperature") { actualTemperature = it }
                 NumberField("单根引线电阻（Ω）", firstLead, "rtd_lead_one") { firstLead = it }
-                val indicated = actualTemperature.number()?.let { temperature ->
-                    firstLead.number()?.let { lead -> ResistanceThermometer.twoWireIndicatedTemperature(type, temperature, lead) }
-                }
-                val indicatedValue = (indicated as? ConversionResult.Success)?.value
-                Text(
-                    indicatedValue?.let { "二线制指示约 ${it.format(3)} ℃，附加误差 ${(it - (actualTemperature.number() ?: it)).format(3)} ℃" }
-                        ?: conversionError(indicated),
-                )
             }
             RtdLeadMode.THREE_WIRE -> {
                 NumberField("引线 1 电阻（Ω）", firstLead, "rtd_lead_one") { firstLead = it }
                 NumberField("引线 2 电阻（Ω）", secondLead, "rtd_lead_two") { secondLead = it }
-                val imbalance = firstLead.number()?.let { first ->
-                    secondLead.number()?.let { second -> ResistanceThermometer.threeWireLeadImbalance(first, second) }
-                }
-                Text(
-                    (imbalance as? ConversionResult.Success)?.value?.let { "两根引线不平衡量：${it.format(4)} Ω；不能假定三根线阻完全相等。" }
-                        ?: conversionError(imbalance),
-                )
             }
-            RtdLeadMode.FOUR_WIRE -> Text("四线制应分别核对激励回路和测量回路的通断；正常换算不扣除引线电阻。")
+            RtdLeadMode.FOUR_WIRE -> Unit
         }
         if (success != null) Button(onClick = {
             model.startStructuredTemperatureDiagnostic(
@@ -349,14 +423,33 @@ private fun RtdCalculator(nav: NavController, model: MainViewModel) {
             nav.navigate(Routes.DIAGNOSTIC)
         }, modifier = Modifier.fillMaxWidth()) { Text("带入热电阻排查") }
     }
+    when (choiceDialog) {
+        "type" -> FieldChoiceDialog(
+            title = "选择热电阻分度号",
+            choices = ResistanceThermometerType.entries.map { FieldChoice(it, it.name, "rtd_type_${it.name}") },
+            selected = type,
+            onSelect = { selected -> typeName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "lead_mode" -> FieldChoiceDialog(
+            title = "选择引线辅助",
+            choices = RtdLeadMode.entries.map { FieldChoice(it, rtdLeadModeLabel(it), "rtd_lead_mode_${it.name}") },
+            selected = leadMode,
+            onSelect = { selected -> leadModeName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        else -> Unit
+    }
 }
 
 @Composable
 private fun ThermocoupleCalculator(nav: NavController, model: MainViewModel) {
+    val decimals = LocalDisplayDecimals.current
     var typeName by rememberSaveable { mutableStateOf(ThermocoupleType.K.name) }
     var input by rememberSaveable { mutableStateOf("0") }
     var cold by rememberSaveable { mutableStateOf("0") }
     var emfToTemp by rememberSaveable { mutableStateOf(true) }
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val type = ThermocoupleType.valueOf(typeName)
     val result = input.number()?.let { value ->
         if (emfToTemp) cold.number()?.let { Thermocouple.hotJunctionTemperature(type, value, it) }
@@ -364,11 +457,18 @@ private fun ThermocoupleCalculator(nav: NavController, model: MainViewModel) {
     }
     val success = (result as? ConversionResult.Success)?.value
     CalculatorColumn {
-        EnumCycleButton("分度号", type.name) { typeName = ThermocoupleType.entries[(type.ordinal + 1) % ThermocoupleType.entries.size].name }
+        FieldChoiceButton("分度号", type.name, "tc_type") { choiceDialog = "type" }
         OutlinedButton(onClick = { emfToTemp = !emfToTemp }, modifier = Modifier.fillMaxWidth()) { Text(if (emfToTemp) "方向：mV + 冷端 → ℃" else "方向：℃ + 冷端 → 实测差分 mV") }
         NumberField(if (emfToTemp) "实测热电势（mV）" else "温度（℃）", input, "tc_input") { input = it }
         NumberField("冷端温度（℃；0 表示 0 ℃参考）", cold, "tc_cold") { cold = it }
-        ConversionResultText(result, if (emfToTemp) "℃" else "mV")
+        ConversionResultConsole(
+            result = result,
+            unit = if (emfToTemp) "℃" else "mV",
+            inputSummary = "$input ${if (emfToTemp) "mV" else "℃"}；分度号 ${type.name}",
+            conditionSummary = "方向 ${if (emfToTemp) "mV + 冷端 → ℃" else "℃ + 冷端 → 差分 mV"}；冷端 $cold ℃",
+            formatValue = { it.format(decimals) },
+            emptyMessage = "请输入有效的热电偶输入和冷端温度",
+        )
         if (success != null) Button(onClick = {
             model.startStructuredTemperatureDiagnostic(
                 loopType = TemperatureLoopType.THERMOCOUPLE_DIRECT,
@@ -383,44 +483,107 @@ private fun ThermocoupleCalculator(nav: NavController, model: MainViewModel) {
             nav.navigate(Routes.DIAGNOSTIC)
         }, modifier = Modifier.fillMaxWidth()) { Text("带入热电偶排查") }
     }
+    if (choiceDialog == "type") {
+        FieldChoiceDialog(
+            title = "选择热电偶分度号",
+            choices = ThermocoupleType.entries.map { FieldChoice(it, it.name, "tc_type_${it.name}") },
+            selected = type,
+            onSelect = { selected -> typeName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+    }
 }
 
 @Composable
 private fun TemperatureUnitCalculator() {
+    val decimals = LocalDisplayDecimals.current
     var input by rememberSaveable { mutableStateOf("0") }
     var fromName by rememberSaveable { mutableStateOf(TemperatureUnit.CELSIUS.name) }
     var toName by rememberSaveable { mutableStateOf(TemperatureUnit.FAHRENHEIT.name) }
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val from = TemperatureUnit.valueOf(fromName); val to = TemperatureUnit.valueOf(toName)
     val result = input.number()?.let { UnitConversion.temperature(it, from, to) }
     CalculatorColumn {
         NumberField("数值", input, "temperature_unit_input") { input = it }
-        EnumCycleButton("从", temperatureUnitLabel(from)) { fromName = TemperatureUnit.entries[(from.ordinal + 1) % TemperatureUnit.entries.size].name }
-        EnumCycleButton("到", temperatureUnitLabel(to)) { toName = TemperatureUnit.entries[(to.ordinal + 1) % TemperatureUnit.entries.size].name }
+        FieldChoiceButton("从", temperatureUnitLabel(from), "temperature_unit_from") { choiceDialog = "from" }
+        FieldChoiceButton("到", temperatureUnitLabel(to), "temperature_unit_to") { choiceDialog = "to" }
         OutlinedButton(onClick = { val old = fromName; fromName = toName; toName = old }, modifier = Modifier.fillMaxWidth()) { Text("互换单位") }
-        ConversionResultText(result, temperatureUnitLabel(to))
+        ConversionResultConsole(
+            result = result,
+            unit = temperatureUnitLabel(to),
+            inputSummary = "$input ${temperatureUnitLabel(from)}",
+            conditionSummary = "输入单位 ${temperatureUnitLabel(from)}；输出单位 ${temperatureUnitLabel(to)}",
+            formatValue = { it.format(decimals) },
+        )
+    }
+    when (choiceDialog) {
+        "from" -> FieldChoiceDialog(
+            title = "选择输入温度单位",
+            choices = TemperatureUnit.entries.map { FieldChoice(it, temperatureUnitLabel(it), "temperature_unit_from_${it.name}") },
+            selected = from,
+            onSelect = { selected -> fromName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "to" -> FieldChoiceDialog(
+            title = "选择输出温度单位",
+            choices = TemperatureUnit.entries.map { FieldChoice(it, temperatureUnitLabel(it), "temperature_unit_to_${it.name}") },
+            selected = to,
+            onSelect = { selected -> toName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        else -> Unit
     }
 }
 
 @Composable
 private fun PressureCalculator() {
+    val decimals = LocalDisplayDecimals.current
     var input by rememberSaveable { mutableStateOf("1") }
     var fromName by rememberSaveable { mutableStateOf(PressureUnit.MEGAPASCAL.name) }
     var toName by rememberSaveable { mutableStateOf(PressureUnit.KILOPASCAL.name) }
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val from = PressureUnit.valueOf(fromName); val to = PressureUnit.valueOf(toName)
     val result = input.number()?.let { UnitConversion.pressure(it, from, to) }
     CalculatorColumn {
         NumberField("压力数值", input, "pressure_input") { input = it }
-        EnumCycleButton("从", pressureUnitLabel(from)) { fromName = PressureUnit.entries[(from.ordinal + 1) % PressureUnit.entries.size].name }
-        EnumCycleButton("到", pressureUnitLabel(to)) { toName = PressureUnit.entries[(to.ordinal + 1) % PressureUnit.entries.size].name }
+        FieldChoiceButton("从", pressureUnitLabel(from), "pressure_from") { choiceDialog = "from" }
+        FieldChoiceButton("到", pressureUnitLabel(to), "pressure_to") { choiceDialog = "to" }
         OutlinedButton(onClick = { val old = fromName; fromName = toName; toName = old }, modifier = Modifier.fillMaxWidth()) { Text("互换单位") }
-        ConversionResultText(result, pressureUnitLabel(to))
-        from.condition?.let { Text("输入参考条件：$it") }
-        to.condition?.let { Text("参考条件：$it") }
+        ConversionResultConsole(
+            result = result,
+            unit = pressureUnitLabel(to),
+            inputSummary = "$input ${pressureUnitLabel(from)}",
+            conditionSummary = listOfNotNull(
+                "输入单位 ${pressureUnitLabel(from)}",
+                "输出单位 ${pressureUnitLabel(to)}",
+                from.condition?.let { "输入参考条件 $it" },
+                to.condition?.let { "输出参考条件 $it" },
+            ).joinToString("；"),
+            formatValue = { it.format(decimals) },
+        )
+    }
+    when (choiceDialog) {
+        "from" -> FieldChoiceDialog(
+            title = "选择输入压力单位",
+            choices = PressureUnit.entries.map { FieldChoice(it, pressureUnitLabel(it), "pressure_from_${it.name}") },
+            selected = from,
+            onSelect = { selected -> fromName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "to" -> FieldChoiceDialog(
+            title = "选择输出压力单位",
+            choices = PressureUnit.entries.map { FieldChoice(it, pressureUnitLabel(it), "pressure_to_${it.name}") },
+            selected = to,
+            onSelect = { selected -> toName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        else -> Unit
     }
 }
 
 @Composable
 private fun FlowCalculator() {
+    val decimals = LocalDisplayDecimals.current
     var modeName by rememberSaveable { mutableStateOf(FlowToolMode.VOLUME_UNITS.name) }
     var input by rememberSaveable { mutableStateOf("1") }
     var density by rememberSaveable { mutableStateOf("1000") }
@@ -433,6 +596,7 @@ private fun FlowCalculator() {
     var actualTemperature by rememberSaveable { mutableStateOf("293.15") }
     var targetPressure by rememberSaveable { mutableStateOf("101325") }
     var targetTemperature by rememberSaveable { mutableStateOf("273.15") }
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val mode = FlowToolMode.valueOf(modeName)
     val volumeFrom = VolumetricFlowUnit.valueOf(volumeFromName)
     val volumeTo = VolumetricFlowUnit.valueOf(volumeToName)
@@ -457,30 +621,46 @@ private fun FlowCalculator() {
             )
         }
     }
+    val outputUnit = when (mode) {
+        FlowToolMode.VOLUME_UNITS -> volumetricFlowLabel(volumeTo)
+        FlowToolMode.MASS_UNITS -> massFlowLabel(massTo)
+        FlowToolMode.VOLUME_MASS -> if (volumeToMass) "kg/h" else "m³/h"
+        FlowToolMode.REFERENCE_CONDITIONS -> "m³/h"
+    }
+    val resultFormatter: (Double) -> String = when (mode) {
+        FlowToolMode.VOLUME_UNITS, FlowToolMode.MASS_UNITS -> { value -> value.format(decimals) }
+        FlowToolMode.VOLUME_MASS, FlowToolMode.REFERENCE_CONDITIONS -> { value -> (value * 3600.0).format(decimals) }
+    }
+    val inputSummary = when (mode) {
+        FlowToolMode.VOLUME_UNITS -> "$input ${volumetricFlowLabel(volumeFrom)}"
+        FlowToolMode.MASS_UNITS -> "$input ${massFlowLabel(massFrom)}"
+        FlowToolMode.VOLUME_MASS -> "$input ${if (volumeToMass) "m³/h" else "kg/h"}；密度 $density kg/m³"
+        FlowToolMode.REFERENCE_CONDITIONS -> "$input m³/h；输入工况 $actualPressure Pa / $actualTemperature K；目标工况 $targetPressure Pa / $targetTemperature K"
+    }
+    val conditionSummary = when (mode) {
+        FlowToolMode.VOLUME_UNITS -> "体积流量 ${volumetricFlowLabel(volumeFrom)} → ${volumetricFlowLabel(volumeTo)}"
+        FlowToolMode.MASS_UNITS -> "质量流量 ${massFlowLabel(massFrom)} → ${massFlowLabel(massTo)}"
+        FlowToolMode.VOLUME_MASS -> "${if (volumeToMass) "体积 → 质量" else "质量 → 体积"}；显式密度换算"
+        FlowToolMode.REFERENCE_CONDITIONS -> "绝对压力与绝对温度；输入工况 → 目标参考条件"
+    }
     CalculatorColumn {
-        EnumCycleButton("模式", flowModeLabel(mode), "flow_mode") {
-            modeName = FlowToolMode.entries[(mode.ordinal + 1) % FlowToolMode.entries.size].name
-        }
+        FieldChoiceButton("模式", flowModeLabel(mode), "flow_mode") { choiceDialog = "mode" }
         when (mode) {
             FlowToolMode.VOLUME_UNITS -> {
                 NumberField("体积流量", input, "flow_input") { input = it }
-                EnumCycleButton("从", volumetricFlowLabel(volumeFrom)) { volumeFromName = VolumetricFlowUnit.entries[(volumeFrom.ordinal + 1) % VolumetricFlowUnit.entries.size].name }
-                EnumCycleButton("到", volumetricFlowLabel(volumeTo)) { volumeToName = VolumetricFlowUnit.entries[(volumeTo.ordinal + 1) % VolumetricFlowUnit.entries.size].name }
-                Text((result as? ConversionResult.Success<Double>)?.value?.let { "结果：${it.format(3)} ${volumetricFlowLabel(volumeTo)}" } ?: conversionError(result))
+                FieldChoiceButton("从", volumetricFlowLabel(volumeFrom), "flow_volume_from") { choiceDialog = "volume_from" }
+                FieldChoiceButton("到", volumetricFlowLabel(volumeTo), "flow_volume_to") { choiceDialog = "volume_to" }
             }
             FlowToolMode.MASS_UNITS -> {
                 NumberField("质量流量", input, "flow_input") { input = it }
-                EnumCycleButton("从", massFlowLabel(massFrom)) { massFromName = MassFlowUnit.entries[(massFrom.ordinal + 1) % MassFlowUnit.entries.size].name }
-                EnumCycleButton("到", massFlowLabel(massTo)) { massToName = MassFlowUnit.entries[(massTo.ordinal + 1) % MassFlowUnit.entries.size].name }
-                Text((result as? ConversionResult.Success<Double>)?.value?.let { "结果：${it.format(3)} ${massFlowLabel(massTo)}" } ?: conversionError(result))
+                FieldChoiceButton("从", massFlowLabel(massFrom), "flow_mass_from") { choiceDialog = "mass_from" }
+                FieldChoiceButton("到", massFlowLabel(massTo), "flow_mass_to") { choiceDialog = "mass_to" }
             }
             FlowToolMode.VOLUME_MASS -> {
                 Text("跨维换算必须显式输入当前介质密度。")
                 OutlinedButton(onClick = { volumeToMass = !volumeToMass }, modifier = Modifier.fillMaxWidth()) { Text(if (volumeToMass) "m³/h → kg/h" else "kg/h → m³/h") }
                 NumberField(if (volumeToMass) "体积流量（m³/h）" else "质量流量（kg/h）", input, "flow_input") { input = it }
                 NumberField("密度（kg/m³）", density, "flow_density") { density = it }
-                val converted = (result as? ConversionResult.Success<Double>)?.value?.times(3600.0)
-                Text(converted?.let { "结果：${it.format(3)} ${if (volumeToMass) "kg/h" else "m³/h"}" } ?: conversionError(result))
             }
             FlowToolMode.REFERENCE_CONDITIONS -> {
                 Text("气体标况/工况换算必须使用绝对压力与绝对温度；不进行表压猜测。")
@@ -500,31 +680,83 @@ private fun FlowCalculator() {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("交换输入工况与目标条件") }
-                val converted = (result as? ConversionResult.Success<Double>)?.value?.times(3600.0)
-                Text(converted?.let { "目标条件体积流量：${it.format(3)} m³/h" } ?: conversionError(result))
             }
         }
+        ConversionResultConsole(
+            result = result,
+            unit = outputUnit,
+            inputSummary = inputSummary,
+            conditionSummary = conditionSummary,
+            formatValue = resultFormatter,
+            emptyMessage = "请输入当前模式所需的有效流量和条件",
+        )
+    }
+    when (choiceDialog) {
+        "mode" -> FieldChoiceDialog(
+            title = "选择流量工具模式",
+            choices = FlowToolMode.entries.map { FieldChoice(it, flowModeLabel(it), "flow_mode_${it.name}") },
+            selected = mode,
+            onSelect = { selected -> modeName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "volume_from" -> FieldChoiceDialog(
+            title = "选择体积流量输入单位",
+            choices = VolumetricFlowUnit.entries.map { FieldChoice(it, volumetricFlowLabel(it), "flow_volume_from_${it.name}") },
+            selected = volumeFrom,
+            onSelect = { selected -> volumeFromName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "volume_to" -> FieldChoiceDialog(
+            title = "选择体积流量输出单位",
+            choices = VolumetricFlowUnit.entries.map { FieldChoice(it, volumetricFlowLabel(it), "flow_volume_to_${it.name}") },
+            selected = volumeTo,
+            onSelect = { selected -> volumeToName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "mass_from" -> FieldChoiceDialog(
+            title = "选择质量流量输入单位",
+            choices = MassFlowUnit.entries.map { FieldChoice(it, massFlowLabel(it), "flow_mass_from_${it.name}") },
+            selected = massFrom,
+            onSelect = { selected -> massFromName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "mass_to" -> FieldChoiceDialog(
+            title = "选择质量流量输出单位",
+            choices = MassFlowUnit.entries.map { FieldChoice(it, massFlowLabel(it), "flow_mass_to_${it.name}") },
+            selected = massTo,
+            onSelect = { selected -> massToName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        else -> Unit
     }
 }
 
 @Composable
 private fun DifferentialPressureFlowCalculator() {
+    val decimals = LocalDisplayDecimals.current
     var input by rememberSaveable { mutableStateOf("12") }
     var inputModeName by rememberSaveable { mutableStateOf(DifferentialInputMode.MILLIAMP.name) }
     var locationName by rememberSaveable { mutableStateOf(SquareRootLocation.DCS.name) }
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val location = SquareRootLocation.valueOf(locationName)
     val inputMode = DifferentialInputMode.valueOf(inputModeName)
     CalculatorColumn {
-        EnumCycleButton("输入类型", differentialInputLabel(inputMode), "dp_input_mode") {
-            inputModeName = DifferentialInputMode.entries[(inputMode.ordinal + 1) % DifferentialInputMode.entries.size].name
-        }
+        FieldChoiceButton("输入类型", differentialInputLabel(inputMode), "dp_input_mode") { choiceDialog = "input_mode" }
         NumberField(differentialInputFieldLabel(inputMode), input, "dp_flow_ma") { input = it }
-        EnumCycleButton("开方位置", squareRootLocationLabel(location)) { locationName = SquareRootLocation.entries[(location.ordinal + 1) % SquareRootLocation.entries.size].name }
+        FieldChoiceButton("开方位置", squareRootLocationLabel(location), "dp_square_root_location") { choiceDialog = "location" }
         when (inputMode) {
             DifferentialInputMode.MILLIAMP -> {
                 val result = input.number()?.let { FlowAndLevel.differentialPressureFlow(it, location) }
-                val value = (result as? ConversionResult.Success)?.value
-                Text(value?.let { "差压：${it.differentialPressurePercent.format(2)}%\n流量：${it.flowPercent?.format(2) ?: "未开方"}${if (it.flowPercent == null) "" else "%"}" } ?: conversionError(result))
+                ConversionResultConsole(
+                    result = result,
+                    unit = "差压 / 流量 (%)",
+                    inputSummary = "$input mA",
+                    conditionSummary = "开方位置 ${squareRootLocationLabel(location)}",
+                    formatValue = {
+                        "差压 ${it.differentialPressurePercent.format(decimals)}；流量 ${it.flowPercent?.format(decimals) ?: "未开方"}${if (it.flowPercent == null) "" else "%"}"
+                    },
+                    emptyMessage = "请输入有效的 4–20 mA",
+                )
             }
             DifferentialInputMode.DIFFERENTIAL_PERCENT -> {
                 val result = input.number()?.let(FlowAndLevel::flowPercentFromDifferentialPressurePercent)
@@ -533,7 +765,14 @@ private fun DifferentialPressureFlowCalculator() {
                     val signalPercentage = if (location == SquareRootLocation.TRANSMITTER) flow else percentage
                     signalPercentage?.let { (LinearScale.map(it, 0.0, 100.0, 4.0, 20.0) as? CalculationResult.Success<Double>)?.value }
                 }
-                Text(flow?.let { "流量：${it.format(2)}%\n对应输出：${current?.format(3) ?: "—"} mA" } ?: conversionError(result))
+                ConversionResultConsole(
+                    result = result,
+                    unit = "%",
+                    inputSummary = "$input %（差压）",
+                    conditionSummary = "开方位置 ${squareRootLocationLabel(location)}；对应输出 ${current?.format(decimals) ?: "—"} mA",
+                    formatValue = { it.format(decimals) },
+                    emptyMessage = "请输入 0–100% 的有效差压",
+                )
             }
             DifferentialInputMode.FLOW_PERCENT -> {
                 val result = input.number()?.let(FlowAndLevel::differentialPressurePercentFromFlowPercent)
@@ -542,15 +781,40 @@ private fun DifferentialPressureFlowCalculator() {
                     val signalPercentage = if (location == SquareRootLocation.TRANSMITTER) flow else differential
                     signalPercentage?.let { (LinearScale.map(it, 0.0, 100.0, 4.0, 20.0) as? CalculationResult.Success<Double>)?.value }
                 }
-                Text(differential?.let { "差压：${it.format(2)}%\n对应输出：${current?.format(3) ?: "—"} mA" } ?: conversionError(result))
+                ConversionResultConsole(
+                    result = result,
+                    unit = "%",
+                    inputSummary = "$input %（流量）",
+                    conditionSummary = "开方位置 ${squareRootLocationLabel(location)}；对应输出 ${current?.format(decimals) ?: "—"} mA",
+                    formatValue = { it.format(decimals) },
+                    emptyMessage = "请输入 0–100% 的有效流量",
+                )
             }
         }
         Text("变送器与 DCS 不得重复开方。")
+    }
+    when (choiceDialog) {
+        "input_mode" -> FieldChoiceDialog(
+            title = "选择差压流量输入类型",
+            choices = DifferentialInputMode.entries.map { FieldChoice(it, differentialInputLabel(it), "dp_input_mode_${it.name}") },
+            selected = inputMode,
+            onSelect = { selected -> inputModeName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "location" -> FieldChoiceDialog(
+            title = "选择开方位置",
+            choices = SquareRootLocation.entries.map { FieldChoice(it, squareRootLocationLabel(it), "dp_square_root_location_${it.name}") },
+            selected = location,
+            onSelect = { selected -> locationName = selected.name; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        else -> Unit
     }
 }
 
 @Composable
 private fun LevelCalculator() {
+    val decimals = LocalDisplayDecimals.current
     var height by rememberSaveable { mutableStateOf("1") }
     var density by rememberSaveable { mutableStateOf("1000") }
     var useSpecificGravity by rememberSaveable { mutableStateOf(false) }
@@ -560,6 +824,7 @@ private fun LevelCalculator() {
     var milliamp by rememberSaveable { mutableStateOf("12") }
     var singleInput by rememberSaveable { mutableStateOf("1") }
     var heightToPressure by rememberSaveable { mutableStateOf(true) }
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val effectiveDensity = density.number()?.let { if (useSpecificGravity) it * 1000.0 else it }
     val result = height.number()?.let { h ->
         effectiveDensity?.let { d ->
@@ -572,15 +837,12 @@ private fun LevelCalculator() {
     }
     CalculatorColumn {
         NumberField("测量高度（m）", height, "level_height") { height = it }
-        OutlinedButton(onClick = { useSpecificGravity = !useSpecificGravity }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (useSpecificGravity) "密度输入：比重 SG" else "密度输入：kg/m³")
-        }
+        FieldChoiceButton("密度输入", if (useSpecificGravity) "比重 SG" else "密度 kg/m³", "level_density_mode") { choiceDialog = "density_mode" }
         NumberField(if (useSpecificGravity) "介质比重 SG" else "介质密度（kg/m³）", density, "level_density") { density = it }
         NumberField("重力加速度 g（m/s²）", gravity, "level_gravity") { gravity = it }
         NumberField("正压侧附加静压（Pa）", positive, "level_positive") { positive = it }
         NumberField("负压侧附加静压（Pa）", negative, "level_negative") { negative = it }
         val range = (result as? ConversionResult.Success)?.value
-        Text(range?.let { "差压量程：${it.lowerRangePascal.format(2)} ～ ${it.upperRangePascal.format(2)} Pa" } ?: conversionError(result))
         NumberField("实测电流（mA）", milliamp, "level_milliamp") { milliamp = it }
         val currentPressure = range?.let { limits ->
             milliamp.number()?.takeIf { it in 4.0..20.0 }?.let { current ->
@@ -591,11 +853,6 @@ private fun LevelCalculator() {
             (LinearScale.map(current, 4.0, 20.0, 0.0, 100.0) as? CalculationResult.Success<Double>)?.value
         }
         val indicatedHeight = levelPercent?.let { percent -> height.number()?.times(percent / 100.0) }
-        Text(
-            if (currentPressure != null && indicatedHeight != null) {
-                "电流对应差压：${currentPressure.format(2)} Pa\n液位：${levelPercent.format(2)}% / ${indicatedHeight.format(3)} m"
-            } else "请输入 4–20 mA 范围内的有效电流",
-        )
         OutlinedButton(onClick = { heightToPressure = !heightToPressure }, modifier = Modifier.fillMaxWidth()) {
             Text(if (heightToPressure) "单点换算：高度 → 压力" else "单点换算：压力 → 高度")
         }
@@ -608,12 +865,59 @@ private fun LevelCalculator() {
                 }
             }
         }
-        Text(
-            (singleResult as? ConversionResult.Success<Double>)?.value?.let {
-                "单点结果：${it.format(3)} ${if (heightToPressure) "Pa" else "m"}"
-            } ?: conversionError(singleResult),
+        val currentSummary = if (currentPressure != null && indicatedHeight != null) {
+            "实测电流 $milliamp mA → 差压 ${currentPressure.format(decimals)} Pa；液位 ${levelPercent.format(decimals)}% / ${indicatedHeight.format(decimals)} m"
+        } else {
+            "实测电流 $milliamp mA：请输入 4–20 mA 范围内的有效电流"
+        }
+        val singleSummary = (singleResult as? ConversionResult.Success<Double>)?.value?.let {
+            "单点 $singleInput ${if (heightToPressure) "m" else "Pa"} → ${it.format(decimals)} ${if (heightToPressure) "Pa" else "m"}"
+        } ?: "单点换算：${conversionError(singleResult)}"
+        val rangePresentation = conversionConsolePresentation(
+            result = result,
+            unit = "Pa",
+            inputSummary = "高度 $height m；密度 $density ${if (useSpecificGravity) "SG" else "kg/m³"}；正压 $positive Pa；负压 $negative Pa",
+            conditionSummary = "差压量程对象；$currentSummary；$singleSummary；依据 P=ρgh",
+            formatValue = {
+                "${it.lowerRangePascal.format(decimals)} ～ ${it.upperRangePascal.format(decimals)}"
+            },
+            emptyMessage = "请输入有效的液位高度、密度、静压和重力条件",
         )
-        Text("依据 P=ρgh；密闭容器湿腿、密度变化需按实际条件确认。")
+        val subResultErrors = buildList {
+            if (currentPressure == null || indicatedHeight == null) add("实测电流换算无效")
+            if (singleResult !is ConversionResult.Success<Double>) add("单点换算无效")
+        }
+        val overallStatus = if (rangePresentation.status == FieldStatus.ERROR || subResultErrors.isNotEmpty()) {
+            FieldStatus.ERROR
+        } else {
+            rangePresentation.status
+        }
+        val overallStatusText = if (subResultErrors.isNotEmpty()) {
+            (listOf(rangePresentation.statusText).takeUnless { rangePresentation.status == FieldStatus.SUCCESS }.orEmpty() + subResultErrors)
+                .joinToString("；")
+        } else {
+            rangePresentation.statusText
+        }
+        ResultConsole(
+            value = rangePresentation.value,
+            unit = rangePresentation.unit,
+            supporting = rangePresentation.supporting,
+            status = overallStatus,
+            statusText = overallStatusText,
+            copyText = "${rangePresentation.copyText}；电流状态：$currentSummary；单点状态：$singleSummary；总体状态：$overallStatusText",
+        )
+    }
+
+    if (choiceDialog == "density_mode") {
+        FieldChoiceDialog(
+            title = "选择密度输入方式",
+            choices = listOf(false to "密度 kg/m³", true to "比重 SG").map { (value, label) ->
+                FieldChoice(value, label, "level_density_mode_$value")
+            },
+            selected = useSpecificGravity,
+            onSelect = { selected -> useSpecificGravity = selected; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
     }
 }
 
@@ -631,19 +935,71 @@ private fun CalculatorColumn(content: @Composable androidx.compose.foundation.la
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
-@Composable
-private fun EnumCycleButton(label: String, value: String, tag: String? = null, onClick: () -> Unit) {
-    val modifier = Modifier.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag))
-    OutlinedButton(onClick = onClick, modifier = modifier) { Text("$label：$value（点击切换）") }
+private data class ConversionConsolePresentation(
+    val value: String,
+    val unit: String,
+    val supporting: String,
+    val status: FieldStatus,
+    val statusText: String,
+    val copyText: String,
+)
+
+private fun <T> conversionConsolePresentation(
+    result: ConversionResult<T>?,
+    unit: String,
+    inputSummary: String,
+    conditionSummary: String,
+    formatValue: (T) -> String,
+    emptyMessage: String,
+): ConversionConsolePresentation {
+    val status = when (result) {
+        null, is ConversionResult.InvalidInput -> FieldStatus.ERROR
+        is ConversionResult.OutOfRange, is ConversionResult.Ambiguous -> FieldStatus.WARNING
+        is ConversionResult.Success -> FieldStatus.SUCCESS
+    }
+    val value = (result as? ConversionResult.Success<T>)?.value?.let(formatValue) ?: "—"
+    val statusText = when (result) {
+        null -> emptyMessage
+        is ConversionResult.InvalidInput -> result.explanation
+        is ConversionResult.OutOfRange -> "超出适用范围：${result.minimum} ～ ${result.maximum}"
+        is ConversionResult.Ambiguous -> "结果存在歧义：${result.candidates.joinToString()}；${result.explanation}"
+        is ConversionResult.Success -> "换算成功"
+    }
+    val supporting = "输入：$inputSummary；条件：$conditionSummary"
+    return ConversionConsolePresentation(
+        value = value,
+        unit = unit,
+        supporting = supporting,
+        status = status,
+        statusText = statusText,
+        copyText = "结果：$value $unit；$supporting；状态：$statusText",
+    )
 }
 
 @Composable
-private fun ConversionResultText(result: ConversionResult<Double>?, unit: String) {
-    val decimals = LocalDisplayDecimals.current
-    Text(
-        text = (result as? ConversionResult.Success)?.value?.let { "结果：${it.format(decimals)} $unit" } ?: conversionError(result),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.testTag("conversion_result"),
+private fun <T> ConversionResultConsole(
+    result: ConversionResult<T>?,
+    unit: String,
+    inputSummary: String,
+    conditionSummary: String,
+    formatValue: (T) -> String,
+    emptyMessage: String = "请输入有效数字",
+) {
+    val presentation = conversionConsolePresentation(
+        result = result,
+        unit = unit,
+        inputSummary = inputSummary,
+        conditionSummary = conditionSummary,
+        formatValue = formatValue,
+        emptyMessage = emptyMessage,
+    )
+    ResultConsole(
+        value = presentation.value,
+        unit = presentation.unit,
+        supporting = presentation.supporting,
+        status = presentation.status,
+        statusText = presentation.statusText,
+        copyText = presentation.copyText,
     )
 }
 

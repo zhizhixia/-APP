@@ -19,6 +19,8 @@ object Routes {
     const val HISTORY_DETAIL = "history/{sessionId}"
     const val SETTINGS = "settings"
 
+    val topLevelRoutes = setOf(HOME, KNOWLEDGE, HISTORY, SETTINGS)
+
     fun tool(id: String) = "tool/$id"
     fun knowledge(id: String) = "knowledge/$id"
     fun historyDetail(id: Long) = "history/$id"

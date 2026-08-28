@@ -10,4 +10,8 @@ captures/
 *.keystore
 *.apk
 *.aab
+.android-user/
+.gradle-user/
+.codegraph/
+.hermes/
 

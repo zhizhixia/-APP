@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,6 +47,54 @@ import cn.xzh.thermalassistant.diagnostic.TemperatureLoopType
 import cn.xzh.thermalassistant.diagnostic.TemperatureSensorType
 import cn.xzh.thermalassistant.diagnostic.TemperatureSymptom
 
+enum class DiagnosticUiStep {
+    OBJECT,
+    SYMPTOM,
+    CONFIGURATION,
+    EVIDENCE,
+    MEASUREMENTS,
+    REVIEW,
+}
+
+@Composable
+private fun DiagnosticStepPicker(step: DiagnosticUiStep, onSelect: (DiagnosticUiStep) -> Unit) {
+    FieldSection("诊断步骤", "按对象、现象、配置、证据、实测和复核顺序填写。", Modifier.testTag("diagnostic_step_picker")) {
+        DiagnosticUiStep.entries.forEach { candidate ->
+            TextChoice(
+                label = "${candidate.ordinal + 1}. ${diagnosticStepLabel(candidate)}",
+                selected = candidate == step,
+                tag = "diagnostic_step_${candidate.name}",
+                onClick = { onSelect(candidate) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticStepNavigation(
+    step: DiagnosticUiStep,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (step.ordinal > 0) {
+            OutlinedButton(onClick = onPrevious, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("diagnostic_previous")) { Text("上一步") }
+        }
+        if (step.ordinal < DiagnosticUiStep.entries.lastIndex) {
+            Button(onClick = onNext, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("diagnostic_next")) { Text("下一步") }
+        }
+    }
+}
+
+private fun diagnosticStepLabel(step: DiagnosticUiStep): String = when (step) {
+    DiagnosticUiStep.OBJECT -> "对象"
+    DiagnosticUiStep.SYMPTOM -> "现象"
+    DiagnosticUiStep.CONFIGURATION -> "配置"
+    DiagnosticUiStep.EVIDENCE -> "证据"
+    DiagnosticUiStep.MEASUREMENTS -> "实测"
+    DiagnosticUiStep.REVIEW -> "复核"
+}
+
 @Composable
 fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
     val form by model.form.collectAsState()
@@ -58,6 +107,9 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
     var measurementUnit by rememberSaveable { mutableStateOf(defaultMeasurementUnit(defaultMeasurementKind(wizard.loopType))) }
     var contactStateName by rememberSaveable { mutableStateOf(ContactState.UNKNOWN.name) }
     var measurementNote by rememberSaveable { mutableStateOf("") }
+    var evidenceDialog by rememberSaveable { mutableStateOf<String?>(null) }
+    var uiStepName by rememberSaveable { mutableStateOf(DiagnosticUiStep.OBJECT.name) }
+    val uiStep = DiagnosticUiStep.valueOf(uiStepName)
     LaunchedEffect(wizard.loopType) {
         val kind = defaultMeasurementKind(wizard.loopType)
         measurementKindName = kind.name
@@ -70,6 +122,7 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { DiagnosticStepPicker(uiStep) { uiStepName = it.name } }
             if (wizard.prefillSummary.isNotBlank()) {
                 item {
                     Text(
@@ -79,25 +132,33 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                     )
                 }
             }
-            item { Text("步骤 1/5：选择回路结构", fontWeight = FontWeight.Bold) }
+            if (uiStep == DiagnosticUiStep.OBJECT) {
+            item { StepHeader(1, 5, "选择回路结构", "先确认信号链路，后续输入会随回路类型调整。") }
             items(TemperatureLoopType.entries) { type ->
                 TextChoice(loopLabel(type), wizard.loopType == type, "loop_${type.name}") { model.setLoopType(type) }
             }
-            item { Text("步骤 2/5：选择主要异常", fontWeight = FontWeight.Bold) }
+            }
+            if (uiStep == DiagnosticUiStep.SYMPTOM) {
+            item { StepHeader(2, 5, "选择主要异常", "选择最接近现场表现的一项。") }
             items(TemperatureSymptom.entries) { symptom ->
                 TextChoice(symptomLabel(symptom), wizard.symptom == symptom, "symptom_${symptom.name}") {
                     model.setSymptom(symptom)
                 }
             }
-            item { Text("步骤 3/5：填写回路配置（不知道可保留未知）", fontWeight = FontWeight.Bold) }
-            item { DiagnosticConfigurationEditor(wizard.configuration, wizard.loopType, form, model) }
+            }
+            if (uiStep == DiagnosticUiStep.CONFIGURATION) {
+            item { StepHeader(3, 5, "填写回路配置", "不知道的配置可保留未知，不影响继续排查。") }
             item {
-                androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("关联换算器（往返不丢草稿）")
+                FieldSection("设备与量程输入", "仅填写现场已确认的信息。") {
+                    DiagnosticConfigurationEditor(wizard.configuration, wizard.loopType, form, model)
+                }
+            }
+            item {
+                FieldSection("关联换算器", "打开换算器往返不会丢失当前草稿。") {
                     diagnosticCalculatorIds(wizard).forEach { toolId ->
                         OutlinedButton(
                             onClick = { nav.navigate(Routes.tool(toolId)) },
-                            modifier = Modifier.fillMaxWidth().testTag("open_${toolId}_calculator"),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_${toolId}_calculator"),
                         ) { Text("打开${tools.firstOrNull { it.id == toolId }?.title ?: "换算器"}") }
                     }
                 }
@@ -105,15 +166,16 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
             if (wizard.loopType == TemperatureLoopType.TEMPERATURE_TRANSMITTER ||
                 wizard.loopType == TemperatureLoopType.LOCAL_VS_DCS
             ) {
-                item { SectionTitle("快速链路一致性输入") }
                 item {
-                    NumberField(
-                        "实测输出信号（${instrumentSignalUnit(wizard.configuration)}）",
-                        form.measuredMilliamp,
-                        "measured_ma",
-                    ) { model.updateForm { s -> s.copy(measuredMilliamp = it) } }
+                    FieldSection("快速链路一致性输入", "对比变送器输出与 DCS 示值。") {
+                        NumberField(
+                            "实测输出信号（${instrumentSignalUnit(wizard.configuration)}）",
+                            form.measuredMilliamp,
+                            "measured_ma",
+                        ) { model.updateForm { s -> s.copy(measuredMilliamp = it) } }
+                        NumberField("DCS 示值", form.dcsValue, "dcs_value") { model.updateForm { s -> s.copy(dcsValue = it) } }
+                    }
                 }
-                item { NumberField("DCS 示值", form.dcsValue, "dcs_value") { model.updateForm { s -> s.copy(dcsValue = it) } } }
             }
             if (wizard.loopType == TemperatureLoopType.TEMPERATURE_TRANSMITTER || wizard.loopType == TemperatureLoopType.LOCAL_VS_DCS) {
                 item {
@@ -127,9 +189,11 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                     }
                 }
             }
-            item { Text("步骤 4/5：添加带位置的实测值（可添加多次）", fontWeight = FontWeight.Bold) }
+            }
+            if (uiStep == DiagnosticUiStep.MEASUREMENTS) {
+            item { StepHeader(5, 6, "添加带位置的实测值", "每次测量都记录位置，可连续添加多次。") }
             item {
-                MeasurementEditor(
+                FieldSection("本次实测输入") { MeasurementEditor(
                     kind = MeasurementKind.valueOf(measurementKindName),
                     location = MeasurementLocation.valueOf(measurementLocationName),
                     value = measurementValue,
@@ -137,22 +201,14 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                     locationDetail = measurementLocationDetail,
                     contactState = ContactState.valueOf(contactStateName),
                     note = measurementNote,
-                    onCycleKind = {
-                        val current = MeasurementKind.valueOf(measurementKindName)
-                        val next = MeasurementKind.entries[(current.ordinal + 1) % MeasurementKind.entries.size]
-                        measurementKindName = next.name
-                        measurementUnit = defaultMeasurementUnit(next)
-                    },
-                    onCycleLocation = {
-                        val current = MeasurementLocation.valueOf(measurementLocationName)
-                        measurementLocationName = MeasurementLocation.entries[(current.ordinal + 1) % MeasurementLocation.entries.size].name
-                    },
+                     onKindSelect = { selected ->
+                         measurementKindName = selected.name
+                         measurementUnit = defaultMeasurementUnit(selected)
+                     },
+                     onLocationSelect = { selected -> measurementLocationName = selected.name },
                     onValueChange = { measurementValue = it },
                     onLocationDetailChange = { measurementLocationDetail = it },
-                    onCycleContact = {
-                        val current = ContactState.valueOf(contactStateName)
-                        contactStateName = ContactState.entries[(current.ordinal + 1) % ContactState.entries.size].name
-                    },
+                     onContactSelect = { selected -> contactStateName = selected.name },
                     onNoteChange = { measurementNote = it },
                     onAdd = {
                         if (model.addMeasurement(
@@ -169,7 +225,7 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                             measurementNote = ""
                         }
                     },
-                )
+                ) }
             }
             items(wizard.measurements, key = { it.id }) { measurement ->
                 Card(modifier = Modifier.fillMaxWidth().testTag("measurement_row")) {
@@ -188,30 +244,57 @@ fun DiagnosticScreen(nav: NavController, model: MainViewModel) {
                         )
                         if (measurement.note.isNotBlank()) Text("备注：${measurement.note}")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!measurement.selected) OutlinedButton(onClick = { model.selectMeasurement(measurement.id) }) { Text("设为当前") }
-                            OutlinedButton(onClick = { model.deleteMeasurement(measurement.id) }) { Text("删除") }
+                            if (!measurement.selected) OutlinedButton(onClick = { model.selectMeasurement(measurement.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("设为当前") }
+                            OutlinedButton(onClick = { model.deleteMeasurement(measurement.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("删除") }
                         }
                     }
                 }
             }
-            item { Text("步骤 5/5：录入已知证据（未知可继续）", fontWeight = FontWeight.Bold) }
+            }
+            if (uiStep == DiagnosticUiStep.EVIDENCE) {
+            item { StepHeader(4, 6, "录入已知证据", "未知项可保留未知并继续生成建议。") }
             items(evidenceKeys) { key ->
                 val status = wizard.evidence[key] ?: EvidenceStatus.UNKNOWN
-                OutlinedButton(
-                    onClick = { model.setEvidence(key, status.next()) },
-                    modifier = Modifier.fillMaxWidth().testTag("evidence_${key.name}"),
-                ) { Text("${evidenceLabel(key)}：${statusLabel(status)}（点击切换）") }
+                FieldChoiceButton(
+                    evidenceLabel(key),
+                    statusLabel(status),
+                    "evidence_${key.name}",
+                ) { evidenceDialog = key.name }
             }
+            }
+            if (uiStep == DiagnosticUiStep.REVIEW) {
+            item { StepHeader(6, 6, "复核并生成结果", "信息不足时只显示缺少信息，不输出确定性结论。") }
             form.error?.let { error ->
                 item { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("form_error")) }
             }
             item {
-                Button(
-                    onClick = { if (model.analyze()) nav.navigate(Routes.RESULT) },
-                    modifier = Modifier.fillMaxWidth().testTag("analyze"),
-                ) { Text("生成分层排查建议") }
+                FieldSection("生成结果", "将当前配置、实测值和证据汇总为分层建议。") {
+                    Button(
+                        onClick = { if (model.analyze()) nav.navigate(Routes.RESULT) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("analyze"),
+                    ) { Text("生成分层排查建议") }
+                }
+            }
+            }
+            item {
+                DiagnosticStepNavigation(
+                    step = uiStep,
+                    onPrevious = { uiStepName = DiagnosticUiStep.entries[uiStep.ordinal - 1].name },
+                    onNext = { uiStepName = DiagnosticUiStep.entries[uiStep.ordinal + 1].name },
+                )
             }
         }
+    }
+    evidenceDialog?.let { keyName ->
+        val key = EvidenceKey.valueOf(keyName)
+        val selected = wizard.evidence[key] ?: EvidenceStatus.UNKNOWN
+        FieldChoiceDialog(
+            title = "选择${evidenceLabel(key)}状态",
+            choices = EvidenceStatus.entries.map { FieldChoice(it, statusLabel(it), "evidence_${key.name}_${it.name}") },
+            selected = selected,
+            onSelect = { status -> model.setEvidence(key, status); evidenceDialog = null },
+            onDismiss = { evidenceDialog = null },
+        )
     }
 }
 
@@ -222,6 +305,7 @@ private fun DiagnosticConfigurationEditor(
     form: DiagnosticFormState,
     model: MainViewModel,
 ) {
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = configuration.pointName,
@@ -237,20 +321,12 @@ private fun DiagnosticConfigurationEditor(
         )
         when (loopType) {
             TemperatureLoopType.RTD_DIRECT -> {
-                CycleButton("热电阻分度号", sensorLabel(configuration.sensorType)) {
-                    model.updateConfiguration { it.copy(sensorType = nextFrom(it.sensorType, RTD_SENSOR_OPTIONS)) }
-                }
-                CycleButton("接线制式", rtdWiringLabel(configuration.rtdWiring)) {
-                    model.updateConfiguration { it.copy(rtdWiring = it.rtdWiring.next()) }
-                }
+                FieldChoiceButton("热电阻分度号", sensorLabel(configuration.sensorType), "rtd_sensor_type") { choiceDialog = "rtd_sensor" }
+                FieldChoiceButton("接线制式", rtdWiringLabel(configuration.rtdWiring), "rtd_wiring") { choiceDialog = "rtd_wiring" }
             }
             TemperatureLoopType.THERMOCOUPLE_DIRECT -> {
-                CycleButton("热电偶分度号", sensorLabel(configuration.sensorType)) {
-                    model.updateConfiguration { it.copy(sensorType = nextFrom(it.sensorType, TC_SENSOR_OPTIONS)) }
-                }
-                CycleButton("冷端处理", coldJunctionLabel(configuration.coldJunctionMode)) {
-                    model.updateConfiguration { it.copy(coldJunctionMode = it.coldJunctionMode.next()) }
-                }
+                FieldChoiceButton("热电偶分度号", sensorLabel(configuration.sensorType), "tc_sensor_type") { choiceDialog = "tc_sensor" }
+                FieldChoiceButton("冷端处理", coldJunctionLabel(configuration.coldJunctionMode), "tc_cold_junction_mode") { choiceDialog = "cold_junction" }
                 if (configuration.coldJunctionMode == ColdJunctionMode.MANUAL_TEMPERATURE) {
                     NumberField("冷端温度（℃）", configuration.coldJunctionCelsius?.toString().orEmpty(), "cold_junction") { value ->
                         model.updateConfiguration { it.copy(coldJunctionCelsius = value.toDiagnosticNumber()) }
@@ -258,36 +334,19 @@ private fun DiagnosticConfigurationEditor(
                 }
             }
             TemperatureLoopType.TEMPERATURE_TRANSMITTER, TemperatureLoopType.LOCAL_VS_DCS -> {
-                CycleButton("变送器输入类型", sensorLabel(configuration.transmitterInputType)) {
-                    model.updateConfiguration { it.copy(transmitterInputType = nextFrom(it.transmitterInputType, ALL_SENSOR_TYPES)) }
-                }
+                FieldChoiceButton("变送器输入类型", sensorLabel(configuration.transmitterInputType), "transmitter_input_type") { choiceDialog = "transmitter_input" }
                 if (configuration.transmitterInputType in RTD_SENSOR_TYPES) {
-                    CycleButton("输入 RTD 接线", rtdWiringLabel(configuration.rtdWiring)) {
-                        model.updateConfiguration { it.copy(rtdWiring = it.rtdWiring.next()) }
-                    }
+                    FieldChoiceButton("输入 RTD 接线", rtdWiringLabel(configuration.rtdWiring), "transmitter_rtd_wiring") { choiceDialog = "rtd_wiring" }
                 }
                 if (configuration.transmitterInputType in TC_SENSOR_TYPES) {
-                    CycleButton("输入冷端处理", coldJunctionLabel(configuration.coldJunctionMode)) {
-                        model.updateConfiguration { it.copy(coldJunctionMode = it.coldJunctionMode.next()) }
-                    }
+                    FieldChoiceButton("输入冷端处理", coldJunctionLabel(configuration.coldJunctionMode), "transmitter_cold_junction_mode") { choiceDialog = "cold_junction" }
                     if (configuration.coldJunctionMode == ColdJunctionMode.MANUAL_TEMPERATURE) {
                         NumberField("输入冷端温度（℃）", configuration.coldJunctionCelsius?.toString().orEmpty(), "tx_cold_junction") { value ->
                             model.updateConfiguration { it.copy(coldJunctionCelsius = value.toDiagnosticNumber()) }
                         }
                     }
                 }
-                CycleButton("变送器输出信号", signalTypeLabel(configuration.transmitterOutputSignal)) {
-                    model.updateConfiguration { current ->
-                        val next = current.transmitterOutputSignal.next()
-                        val bounds = signalBounds(next)
-                        current.copy(
-                            transmitterOutputSignal = next,
-                            transmitterSignalMinimum = bounds?.first ?: current.transmitterSignalMinimum,
-                            transmitterSignalMaximum = bounds?.second ?: current.transmitterSignalMaximum,
-                            transmitterSignalUnit = signalUnit(next) ?: current.transmitterSignalUnit,
-                        )
-                    }
-                }
+                FieldChoiceButton("变送器输出信号", signalTypeLabel(configuration.transmitterOutputSignal), "transmitter_output_signal") { choiceDialog = "transmitter_output" }
                 if (configuration.transmitterOutputSignal == InstrumentSignalType.CUSTOM) {
                     NumberField("输出信号下限", configuration.transmitterSignalMinimum.toString(), "tx_signal_min") { value ->
                         value.toDiagnosticNumber()?.let { parsed -> model.updateConfiguration { it.copy(transmitterSignalMinimum = parsed) } }
@@ -295,9 +354,7 @@ private fun DiagnosticConfigurationEditor(
                     NumberField("输出信号上限", configuration.transmitterSignalMaximum.toString(), "tx_signal_max") { value ->
                         value.toDiagnosticNumber()?.let { parsed -> model.updateConfiguration { it.copy(transmitterSignalMaximum = parsed) } }
                     }
-                    CycleButton("输出信号单位", configuration.transmitterSignalUnit) {
-                        model.updateConfiguration { it.copy(transmitterSignalUnit = if (it.transmitterSignalUnit == "mA") "V" else "mA") }
-                    }
+                    FieldChoiceButton("输出信号单位", configuration.transmitterSignalUnit, "transmitter_signal_unit") { choiceDialog = "transmitter_unit" }
                 }
                 NumberField("变送器量程下限", form.rangeMin, "range_min") { model.updateForm { state -> state.copy(rangeMin = it) } }
                 NumberField("变送器量程上限", form.rangeMax, "range_max") { model.updateForm { state -> state.copy(rangeMax = it) } }
@@ -307,18 +364,7 @@ private fun DiagnosticConfigurationEditor(
                     label = { Text("变送器工程单位") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                CycleButton("DCS 输入信号", signalTypeLabel(configuration.dcsInputSignal)) {
-                    model.updateConfiguration { current ->
-                        val next = current.dcsInputSignal.next()
-                        val bounds = signalBounds(next)
-                        current.copy(
-                            dcsInputSignal = next,
-                            dcsSignalMinimum = bounds?.first ?: current.dcsSignalMinimum,
-                            dcsSignalMaximum = bounds?.second ?: current.dcsSignalMaximum,
-                            dcsSignalUnit = signalUnit(next) ?: current.dcsSignalUnit,
-                        )
-                    }
-                }
+                FieldChoiceButton("DCS 输入信号", signalTypeLabel(configuration.dcsInputSignal), "dcs_input_signal") { choiceDialog = "dcs_input" }
                 if (configuration.dcsInputSignal == InstrumentSignalType.CUSTOM) {
                     NumberField("DCS 信号下限", configuration.dcsSignalMinimum.toString(), "dcs_signal_min") { value ->
                         value.toDiagnosticNumber()?.let { parsed -> model.updateConfiguration { it.copy(dcsSignalMinimum = parsed) } }
@@ -326,9 +372,7 @@ private fun DiagnosticConfigurationEditor(
                     NumberField("DCS 信号上限", configuration.dcsSignalMaximum.toString(), "dcs_signal_max") { value ->
                         value.toDiagnosticNumber()?.let { parsed -> model.updateConfiguration { it.copy(dcsSignalMaximum = parsed) } }
                     }
-                    CycleButton("DCS 信号单位", configuration.dcsSignalUnit) {
-                        model.updateConfiguration { it.copy(dcsSignalUnit = if (it.dcsSignalUnit == "mA") "V" else "mA") }
-                    }
+                    FieldChoiceButton("DCS 信号单位", configuration.dcsSignalUnit, "dcs_signal_unit") { choiceDialog = "dcs_unit" }
                 }
                 NumberField("DCS 量程下限", configuration.dcsRangeMinimum?.toString().orEmpty(), "dcs_range_min") { value ->
                     model.updateConfiguration { it.copy(dcsRangeMinimum = value.toDiagnosticNumber()) }
@@ -342,9 +386,7 @@ private fun DiagnosticConfigurationEditor(
                     label = { Text("DCS 工程单位") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                CycleButton("DCS 处理", processingLabel(configuration.dcsProcessing)) {
-                    model.updateConfiguration { it.copy(dcsProcessing = it.dcsProcessing.next()) }
-                }
+                FieldChoiceButton("DCS 处理", processingLabel(configuration.dcsProcessing), "dcs_processing") { choiceDialog = "dcs_processing" }
             }
         }
         OutlinedTextField(
@@ -353,6 +395,92 @@ private fun DiagnosticConfigurationEditor(
             label = { Text("现场备注（可选）") },
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+    when (choiceDialog) {
+        "rtd_sensor" -> FieldChoiceDialog(
+            title = "选择热电阻分度号",
+            choices = RTD_SENSOR_OPTIONS.map { FieldChoice(it, sensorLabel(it), "rtd_sensor_${it.name}") },
+            selected = configuration.sensorType,
+            onSelect = { selected -> model.updateConfiguration { it.copy(sensorType = selected) }; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "tc_sensor" -> FieldChoiceDialog(
+            title = "选择热电偶分度号",
+            choices = TC_SENSOR_OPTIONS.map { FieldChoice(it, sensorLabel(it), "tc_sensor_${it.name}") },
+            selected = configuration.sensorType,
+            onSelect = { selected -> model.updateConfiguration { it.copy(sensorType = selected) }; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "transmitter_input" -> FieldChoiceDialog(
+            title = "选择变送器输入类型",
+            choices = ALL_SENSOR_TYPES.map { FieldChoice(it, sensorLabel(it), "transmitter_input_${it.name}") },
+            selected = configuration.transmitterInputType,
+            onSelect = { selected -> model.updateConfiguration { it.copy(transmitterInputType = selected) }; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "rtd_wiring" -> FieldChoiceDialog(
+            title = "选择 RTD 接线制式",
+            choices = RtdWiring.entries.map { FieldChoice(it, rtdWiringLabel(it), "rtd_wiring_${it.name}") },
+            selected = configuration.rtdWiring,
+            onSelect = { selected -> model.updateConfiguration { it.copy(rtdWiring = selected) }; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "cold_junction" -> FieldChoiceDialog(
+            title = "选择冷端处理",
+            choices = ColdJunctionMode.entries.map { FieldChoice(it, coldJunctionLabel(it), "cold_junction_${it.name}") },
+            selected = configuration.coldJunctionMode,
+            onSelect = { selected -> model.updateConfiguration { it.copy(coldJunctionMode = selected) }; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "transmitter_output", "dcs_input" -> {
+            val selected = if (choiceDialog == "transmitter_output") configuration.transmitterOutputSignal else configuration.dcsInputSignal
+            FieldChoiceDialog(
+                title = if (choiceDialog == "transmitter_output") "选择变送器输出信号" else "选择 DCS 输入信号",
+                choices = InstrumentSignalType.entries.map { FieldChoice(it, signalTypeLabel(it), "signal_type_${it.name}") },
+                selected = selected,
+                onSelect = { next ->
+                    val bounds = signalBounds(next)
+                    model.updateConfiguration { current ->
+                        if (choiceDialog == "transmitter_output") current.copy(
+                            transmitterOutputSignal = next,
+                            transmitterSignalMinimum = bounds?.first ?: current.transmitterSignalMinimum,
+                            transmitterSignalMaximum = bounds?.second ?: current.transmitterSignalMaximum,
+                            transmitterSignalUnit = signalUnit(next) ?: current.transmitterSignalUnit,
+                        ) else current.copy(
+                            dcsInputSignal = next,
+                            dcsSignalMinimum = bounds?.first ?: current.dcsSignalMinimum,
+                            dcsSignalMaximum = bounds?.second ?: current.dcsSignalMaximum,
+                            dcsSignalUnit = signalUnit(next) ?: current.dcsSignalUnit,
+                        )
+                    }
+                    choiceDialog = null
+                },
+                onDismiss = { choiceDialog = null },
+            )
+        }
+        "transmitter_unit", "dcs_unit" -> {
+            val currentUnit = if (choiceDialog == "transmitter_unit") configuration.transmitterSignalUnit else configuration.dcsSignalUnit
+            FieldChoiceDialog(
+                title = "选择信号单位",
+                choices = listOf("mA", "V").map { FieldChoice(it, it, "signal_unit_$it") },
+                selected = currentUnit,
+                onSelect = { selected ->
+                    model.updateConfiguration {
+                        if (choiceDialog == "transmitter_unit") it.copy(transmitterSignalUnit = selected) else it.copy(dcsSignalUnit = selected)
+                    }
+                    choiceDialog = null
+                },
+                onDismiss = { choiceDialog = null },
+            )
+        }
+        "dcs_processing" -> FieldChoiceDialog(
+            title = "选择 DCS 处理方式",
+            choices = SignalProcessing.entries.map { FieldChoice(it, processingLabel(it), "dcs_processing_${it.name}") },
+            selected = configuration.dcsProcessing,
+            onSelect = { selected -> model.updateConfiguration { it.copy(dcsProcessing = selected) }; choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        else -> Unit
     }
 }
 
@@ -365,17 +493,18 @@ private fun MeasurementEditor(
     locationDetail: String,
     contactState: ContactState,
     note: String,
-    onCycleKind: () -> Unit,
-    onCycleLocation: () -> Unit,
+    onKindSelect: (MeasurementKind) -> Unit,
+    onLocationSelect: (MeasurementLocation) -> Unit,
     onValueChange: (String) -> Unit,
     onLocationDetailChange: (String) -> Unit,
-    onCycleContact: () -> Unit,
+    onContactSelect: (ContactState) -> Unit,
     onNoteChange: (String) -> Unit,
     onAdd: () -> Unit,
 ) {
+    var choiceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        CycleButton("实测类型", measurementKindLabel(kind), onCycleKind)
-        CycleButton("测量位置", measurementLocationLabel(location), onCycleLocation)
+        FieldChoiceButton("实测类型", measurementKindLabel(kind), "measurement_kind") { choiceDialog = "kind" }
+        FieldChoiceButton("测量位置", measurementLocationLabel(location), "measurement_location") { choiceDialog = "location" }
         OutlinedTextField(
             value = locationDetail,
             onValueChange = onLocationDetailChange,
@@ -383,19 +512,38 @@ private fun MeasurementEditor(
             modifier = Modifier.fillMaxWidth().testTag("measurement_location_detail"),
         )
         if (kind == MeasurementKind.CONTACT_STATE) {
-            CycleButton("通断状态", contactStateLabel(contactState), onCycleContact)
+            FieldChoiceButton("通断状态", contactStateLabel(contactState), "measurement_contact_state") { choiceDialog = "contact" }
         } else {
             NumberField("实测数值", value, "measurement_value", onValueChange)
             Text("单位：$unit（按实测类型固定，其他单位请先在换算器转换）")
         }
         OutlinedTextField(value = note, onValueChange = onNoteChange, label = { Text("测量备注（可选）") }, modifier = Modifier.fillMaxWidth())
-        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().testTag("add_measurement")) { Text("添加这次实测") }
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("add_measurement")) { Text("添加这次实测") }
     }
-}
-
-@Composable
-private fun CycleButton(label: String, value: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text("$label：$value（点击切换）") }
+    when (choiceDialog) {
+        "kind" -> FieldChoiceDialog(
+            title = "选择实测类型",
+            choices = MeasurementKind.entries.map { FieldChoice(it, measurementKindLabel(it), "measurement_kind_${it.name}") },
+            selected = kind,
+            onSelect = { selected -> onKindSelect(selected); choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "location" -> FieldChoiceDialog(
+            title = "选择测量位置",
+            choices = MeasurementLocation.entries.map { FieldChoice(it, measurementLocationLabel(it), "measurement_location_${it.name}") },
+            selected = location,
+            onSelect = { selected -> onLocationSelect(selected); choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        "contact" -> FieldChoiceDialog(
+            title = "选择通断状态",
+            choices = ContactState.entries.map { FieldChoice(it, contactStateLabel(it), "measurement_contact_state_${it.name}") },
+            selected = contactState,
+            onSelect = { selected -> onContactSelect(selected); choiceDialog = null },
+            onDismiss = { choiceDialog = null },
+        )
+        else -> Unit
+    }
 }
 
 @Composable
@@ -432,28 +580,31 @@ fun ResultScreen(nav: NavController, model: MainViewModel) {
                 Button(
                     onClick = { model.saveCurrentOutcome { nav.navigate(Routes.HISTORY) } },
                     enabled = saveStatus != SaveStatus.SAVING,
-                    modifier = Modifier.fillMaxWidth().testTag("save_result"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save_result"),
                 ) { Text(if (saveStatus == SaveStatus.SAVING) "保存中…" else "保存记录") }
             }
-            item { SectionTitle("计算事实与规则结论") }
-            item { Text(current.conclusion) }
+            item {
+                FieldSection("计算事实与规则结论", "基于当前结构化输入形成，不替代现场安全规程。") {
+                    Text(current.conclusion, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
             if (current.facts.isNotEmpty()) {
                 items(current.facts) { Text("• ${it.description}", modifier = Modifier.testTag("diagnostic_fact")) }
             } else {
                 item { Text("尚无可计算的结构化实测值；可返回补充测量。") }
             }
             if (current.missingInformation.isNotEmpty()) {
-                item { SectionTitle("缺少信息（不阻止继续）") }
+                item { StepHeader(1, 3, "缺少信息", "这些信息不阻止继续，但补充后可提高判断质量。") }
                 items(current.missingInformation) { Text("• $it") }
             }
             if (current.contradictions.isNotEmpty()) {
-                item { SectionTitle("矛盾点") }
+                item { StatusBadge(FieldStatus.WARNING, "发现输入或证据矛盾") }
                 items(current.contradictions) { Text("• ${it.explanation}") }
             }
-            item { SectionTitle("候选原因（不表示概率）") }
+            item { StepHeader(2, 3, "候选原因", "按证据支持程度分层，不表示发生概率。") }
             if (current.candidateCauses.isEmpty()) item { Text("当前证据不足，尚不能形成原因结论。") }
             items(current.candidateCauses) { Text("• [${assessmentLabel(it.assessment)}] ${it.title}") }
-            item { SectionTitle("下一步低风险检查") }
+            item { StepHeader(3, 3, "下一步低风险检查", "按顺序执行，并遵守每项安全提示。") }
             if (current.nextChecks.isEmpty()) item { Text("当前分支已结束；如现象仍在，请复核证据时刻与测量位置。") }
             items(current.nextChecks) {
                 Text("• ${it.instruction}\n  安全提示：${it.safetyNote}")
@@ -461,7 +612,7 @@ fun ResultScreen(nav: NavController, model: MainViewModel) {
             item {
                 OutlinedButton(
                     onClick = nav::popBackStack,
-                    modifier = Modifier.fillMaxWidth().testTag("continue_diagnostic"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("continue_diagnostic"),
                 ) { Text("返回补充检查结果并重新分析") }
             }
             item {
@@ -484,7 +635,7 @@ fun ResultScreen(nav: NavController, model: MainViewModel) {
                             steps = current.nextChecks.map { it.instruction },
                         )
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("copy_summary"),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("copy_summary"),
                 ) { Text("复制排查摘要") }
             }
             if (saveStatus == SaveStatus.FAILED) item { Text("保存失败，请重试", color = MaterialTheme.colorScheme.error) }
@@ -539,8 +690,6 @@ private fun evidenceFor(loop: TemperatureLoopType, symptom: TemperatureSymptom):
     }
     return (base + extra).distinct()
 }
-
-private fun EvidenceStatus.next(): EvidenceStatus = EvidenceStatus.entries[(ordinal + 1) % EvidenceStatus.entries.size]
 
 fun loopLabel(value: TemperatureLoopType) = when (value) {
     TemperatureLoopType.RTD_DIRECT -> "热电阻直入"
@@ -729,16 +878,6 @@ private fun signalBounds(type: InstrumentSignalType): Pair<Double, Double>? = wh
     InstrumentSignalType.VOLT_1_5 -> 1.0 to 5.0
     InstrumentSignalType.VOLT_0_10 -> 0.0 to 10.0
     InstrumentSignalType.CUSTOM, InstrumentSignalType.UNKNOWN -> null
-}
-
-private fun <T> nextFrom(current: T, values: List<T>): T {
-    val index = values.indexOf(current)
-    return values[(if (index < 0) 0 else index + 1) % values.size]
-}
-
-private inline fun <reified T : Enum<T>> T.next(): T {
-    val values = enumValues<T>()
-    return values[(ordinal + 1) % values.size]
 }
 
 private fun String.toDiagnosticNumber(): Double? = trim().replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
