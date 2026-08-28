@@ -1,1 +1,1 @@
-9C820E687FD42E70060DE4AB437EC02DCE5E23E6C0218EA5F4B92709C4DB0C0F  thermal-assistant-0.1.0-debug.apk
+d9ecfed0ed529ac00ec4b63d605fcfcb0ce05c77975fd72c46ec9991ce889d1b  thermal-assistant-0.1.1-debug.apk

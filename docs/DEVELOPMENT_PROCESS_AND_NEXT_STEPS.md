@@ -2,7 +2,7 @@
 
 > 文档日期：2026-08-24
 > 项目仓库：[zhizhixia/-APP](https://github.com/zhizhixia/-APP)
-> 当前版本：`0.1.0` / `versionCode 1`
+> 当前版本：`0.1.1` / `versionCode 2`
 > 最低系统：Android 8.0（API 26）
 > 当前结论：批准的软件功能已实现并通过 API 26、API 36 模拟器验证；正式完成仍等待一台真实 Android 手机的离线验收。
 
@@ -540,8 +540,25 @@ FTS4 搜索覆盖标题、正文、标签/型号和来源，并按照精确词�
 
 | 环境 | `app` | `data-local` | 结果 |
 |---|---:|---:|---|
-| Android 8.0 / API 26 | 11 | 5 | 全部通过 |
-| Android API 36 | 11 | 5 | 全部通过 |
+| Android 8.0 / API 26 | 25 | 5 | 全部通过 |
+| Android API 36 | 25 | 5 | 全部通过 |
+
+测试环境分工：
+
+| 环境 | 用途 | 数据策略 |
+|---|---|---|
+| API 26 模拟器 | 最低兼容、基础 UI 与完整回归 | 专用测试环境，可按需清理 |
+| API 36 模拟器 | 全量 instrumentation、安装与冷启动回归 | 专用测试环境，可按需清理 |
+| PLJ110 真机 | 用户手动安装、强光/字号/单手操作验收 | 禁止自动卸载、instrumentation 和清除用户数据 |
+
+自动化命令：
+
+```bash
+./gradlew test lintDebug :app:assembleDebug --no-daemon
+./gradlew :app:connectedDebugAndroidTest :data-local:connectedDebugAndroidTest --no-daemon
+```
+
+第二条命令只允许在专用模拟器或专用测试设备执行。真机出现 `Error -99` 时，先检查锁屏、剩余空间、安装权限和残留安装会话；不得自动执行 `pm clear`、`pm uninstall` 或删除用户数据，必要时改用模拟器，不放宽测试。
 
 Android 测试覆盖：
 
@@ -574,8 +591,8 @@ Lint 警告来自 target API 和锁定工具链存在较新版本，不是功能
 
 ### 10.4 APK 黑盒证据
 
-- Debug APK 大小：14,140,252 字节。
-- SHA-256：`9C820E687FD42E70060DE4AB437EC02DCE5E23E6C0218EA5F4B92709C4DB0C0F`。
+- Debug APK 大小：14,120,676 字节。
+- SHA-256：`d9ecfed0ed529ac00ec4b63d605fcfcb0ce05c77975fd72c46ec9991ce889d1b`。
 - APK Signature Scheme v2 验证通过。
 - 签名者：Android Debug Key，仅用于内部测试。
 - API 36 安装返回 `Success`。
@@ -583,7 +600,7 @@ Lint 警告来自 target API 和锁定工具链存在较新版本，不是功能
 - 断网时探测返回 `Network is unreachable`，应用仍能启动。
 - UIAutomator 确认首页、“测点排查”、“快速换算”和内置资料版本可见。
 
-APK 本地路径为 `dist/thermal-assistant-0.1.0-debug.apk`。`*.apk` 被 `.gitignore` 排除，所以 GitHub 当前只保存源码、交付说明和 SHA-256，不保存该二进制文件。
+APK 本地路径为 `app/build/outputs/apk/debug/thermal-assistant-0.1.1-debug.apk`。`*.apk` 被 `.gitignore` 排除，所以 GitHub 当前只保存源码和交付说明，不保存该二进制文件。
 
 ### 10.5 权限与安全扫描
 
@@ -613,7 +630,7 @@ APK 权限：
 | 验证记录 | 已提交 | `docs/verification/` |
 | 资料来源 | 已提交 | `docs/sources/` |
 | 第三方说明 | 已提交 | `THIRD_PARTY_NOTICES.md` |
-| Debug APK | 本地存在，未进 Git | `dist/thermal-assistant-0.1.0-debug.apk` |
+| Debug APK | 本地存在，未进 Git | `app/build/outputs/apk/debug/thermal-assistant-0.1.1-debug.apk` |
 | APK 校验和 | 已提交 | `dist/SHA256SUMS.txt` |
 | 正式签名 APK | 未生成 | 等待发布密钥与正式发布流程 |
 | GitHub Release 附件 | 未发布 | 建议真机验收后创建预发布或正式发布 |
@@ -651,7 +668,7 @@ APK 权限：
 #### 安装和首次启动
 
 - [ ] 核对 APK SHA-256。
-- [ ] 执行 `adb install -r dist/thermal-assistant-0.1.0-debug.apk`。
+- [ ] 将 `thermal-assistant-0.1.1-debug.apk` 传输到手机并由用户手动安装。
 - [ ] 确认安装成功、图标和中文名称正常。
 - [ ] 关闭 Wi-Fi 和移动数据。
 - [ ] 冷启动并确认首页、资料版本和两大入口正常。

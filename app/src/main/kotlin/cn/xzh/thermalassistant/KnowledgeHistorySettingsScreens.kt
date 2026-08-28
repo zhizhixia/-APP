@@ -3,6 +3,7 @@ package cn.xzh.thermalassistant
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -258,10 +259,14 @@ fun HistoryDetailScreen(nav: NavController, model: MainViewModel, sessionId: Lon
 
 @Composable
 fun SettingsScreen(nav: NavController, model: MainViewModel) {
+    val context = LocalContext.current
+    val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+    val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
     val settings by model.settings.collectAsState()
     val contentState by model.contentState.collectAsState()
     val updateStatus by model.updateStatus.collectAsState()
     var updateMessage by rememberSaveable { mutableStateOf("") }
+    var selectionDialog by rememberSaveable { mutableStateOf<String?>(null) }
     val statusText = when (val status = updateStatus) {
         ContentUpdateStatus.Idle -> "尚未检查"
         ContentUpdateStatus.Checking -> "正在检查并验证资料包…"
@@ -283,16 +288,22 @@ fun SettingsScreen(nav: NavController, model: MainViewModel) {
             item {
                 FieldSection("显示", "适配现场光线与读数习惯。") {
                     OutlinedButton(
-                        onClick = { model.updateSettings { it.copy(theme = ThemePreference.entries[(it.theme.ordinal + 1) % ThemePreference.entries.size]) } },
+                        onClick = { selectionDialog = "theme" },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("setting_theme"),
-                    ) { Text("主题：${themeLabel(settings.theme)}（点击切换）") }
+                    ) { Text("主题：${themeLabel(settings.theme)}") }
                     SettingSwitch("大字号现场模式", settings.largeText, "setting_large_text") { model.updateSettings { s -> s.copy(largeText = it) } }
                     SettingSwitch("高对比度", settings.highContrast, "setting_high_contrast") { model.updateSettings { s -> s.copy(highContrast = it) } }
                     OutlinedButton(
-                        onClick = { model.updateSettings { it.copy(decimals = if (it.decimals == 6) 0 else it.decimals + 1) } },
+                        onClick = { selectionDialog = "decimals" },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("setting_decimals"),
-                    ) { Text("显示小数位：${settings.decimals}（点击调整）") }
+                    ) { Text("显示小数位：${settings.decimals}") }
                 }
+            }
+            item {
+                Text(
+                    "版本 ${packageInfo.versionName} · 构建 $versionCode",
+                    modifier = Modifier.testTag("app_version"),
+                )
             }
             item {
                 FieldSection("离线资料", "资料包更新仅在主动点击时联网。") {
@@ -318,6 +329,45 @@ fun SettingsScreen(nav: NavController, model: MainViewModel) {
 
         }
     }
+    when (selectionDialog) {
+        "theme" -> SettingsChoiceDialog(
+            title = "选择主题",
+            choices = ThemePreference.entries.map { preference ->
+                FieldChoice(preference, themeLabel(preference), preference.name)
+            },
+            selected = settings.theme,
+            onSelect = { preference ->
+                model.updateSettings { it.copy(theme = preference) }
+                selectionDialog = null
+            },
+            onDismiss = { selectionDialog = null },
+            choiceTagPrefix = "setting_choice_theme_",
+        )
+        "decimals" -> SettingsChoiceDialog(
+            title = "选择显示小数位",
+            choices = (0..6).map { digits -> FieldChoice(digits, "$digits 位", digits.toString()) },
+            selected = settings.decimals,
+            onSelect = { digits ->
+                model.updateSettings { it.copy(decimals = digits) }
+                selectionDialog = null
+            },
+            onDismiss = { selectionDialog = null },
+            choiceTagPrefix = "setting_choice_decimals_",
+        )
+        else -> Unit
+    }
+}
+
+@Composable
+private fun <T> SettingsChoiceDialog(
+    title: String,
+    choices: List<FieldChoice<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    choiceTagPrefix: String = "choice_",
+) {
+    FieldChoiceDialog(title, choices, selected, onSelect, onDismiss, choiceTagPrefix = choiceTagPrefix)
 }
 
 @Composable

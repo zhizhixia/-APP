@@ -11,8 +11,8 @@ android {
         applicationId = "cn.xzh.thermalassistant"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -28,6 +28,16 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        if (variant.name == "debug") {
+            variant.outputs.forEach { output ->
+                output.outputFileName.set("thermal-assistant-0.1.1-debug.apk")
+            }
+        }
     }
 }
 

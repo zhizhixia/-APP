@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import java.util.Locale
 
 val LocalDisplayDecimals = staticCompositionLocalOf { 3 }
@@ -39,6 +41,15 @@ fun AppScaffold(
     showBottomBar: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    if (showBottomBar && currentRoute in Routes.topLevelRoutes && currentRoute != Routes.HOME) {
+        BackHandler {
+            navController.navigate(Routes.HOME) {
+                popUpTo(Routes.HOME) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
     Scaffold(
         topBar = {
             Row(
@@ -46,7 +57,7 @@ fun AppScaffold(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showBack) OutlinedButton(
+                if (showBack && !showBottomBar) OutlinedButton(
                     onClick = navController::popBackStack,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("app_back"),
                 ) { Text("返回", color = Color.White) }
@@ -63,8 +74,14 @@ fun AppScaffold(
                         Triple("设置", Routes.SETTINGS, "bottom_settings"),
                     ).forEach { (label, route, tag) ->
                         NavigationBarItem(
-                            selected = false,
-                            onClick = { navController.navigate(route) { launchSingleTop = true } },
+                            selected = currentRoute == route,
+                            onClick = {
+                                navController.navigate(route) {
+                                    popUpTo(Routes.HOME) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
                             icon = { Text(label.take(1), fontWeight = FontWeight.Bold) },
                             label = { Text(label) },
                             colors = NavigationBarItemDefaults.colors(
